@@ -6,11 +6,16 @@ simple. Avoid overengineering.
 
 ## MVP scope
 
-One screen only:
-- A large vintage compass whose needle points to the nearest matching venue.
+One screen, showing only:
+- The title "Guinness Compass".
+- A large compass whose needle points to the nearest matching venue.
+- The label "Nearest Guinness".
 - The venue name.
-- The straight-line distance, **always in feet** (international foot: 1 ft = 0.3048 m exactly), even when it's long.
-- Real-time updates from GPS and the compass heading.
+- The straight-line distance, **always in feet** (international foot: 1 ft = 0.3048 m
+  exactly), even when it's long.
+
+The screen updates in real time from GPS and the compass heading. The only other
+text allowed: the no-venue and network-error messages, and the OSM attribution (milestone 4).
 
 Out of scope: auth, databases, backend, maps, music, subscriptions, paid APIs, API keys,
 an arrival experience, other drinks/products, standalone builds or app-store publishing.
@@ -18,8 +23,8 @@ an arrival experience, other drinks/products, standalone builds or app-store pub
 ## Stack
 
 Expo SDK 58 (managed, run in **Expo Go on a physical phone**: simulators have no real
-compass), React Native, TypeScript strict, expo-location, react-native-svg, built-in
-`Animated`, Jest via `jest-expo`.
+compass), React Native, TypeScript strict, expo-location, react-native-svg, expo-font
+(one bundled font), built-in `Animated`, Jest via `jest-expo`.
 
 - Add packages with `npx expo install <pkg>` so versions match the SDK. Its
   `-- --save-dev` flag is ignored: move dev-only packages to `devDependencies` by hand.
@@ -40,17 +45,22 @@ npm test             # jest
 Planned layout (create each file only when its milestone needs it):
 
 ```
-App.tsx                      wires hooks → CompassScreen
-src/config/target.ts         the only Guinness-specific code: label + search criteria
+App.tsx                      loads the font, wires data → CompassScreen
+src/config/target.ts         the only Guinness-specific code: title, label (+ search criteria in M4)
 src/sensors/useLocation.ts   permission + position watch
 src/sensors/useHeading.ts    heading watch + circular smoothing
 src/geo/geo.ts               distance, bearing, angle math, m→ft (pure, unit-tested)
-src/venues/types.ts          Venue { id, name, latitude, longitude, evidence } (structurally a geo `Coordinates`)
-src/venues/mock.ts           fixed venues for development
+src/venues/types.ts          Venue extends Coordinates { id, name } (+ match evidence in M4)
+src/venues/mock.ts           mock position, heading and venue for development
 src/venues/overpass.ts       OpenStreetMap Overpass provider
 src/venues/useNearestVenue.ts  fetch/cache policy + nearest selection
-src/ui/                      CompassScreen, CompassDial, Needle, theme
+src/ui/                      CompassScreen, CompassDial, Needle, theme, formatDistance
 ```
+
+`CompassScreen` is purely presentational: it takes title, label, venue name, distance in
+metres, needle rotation (`null` hides the needle) and dial rotation. The dial and the
+needle are separate rotated views, each drawing an SVG in a 200 × 200 box, so milestone 3
+can animate them as plain `Animated` transforms on the native thread.
 
 Rules:
 - Geo, sensor and UI code only ever see a `Venue`. Nothing outside `target.ts` mentions Guinness.
@@ -85,13 +95,31 @@ Rules:
   and need calibration.
 - **Attribution:** show "© OpenStreetMap contributors" once real data is displayed.
 - **Distribution:** Expo Go only, for now.
+- **Dial (option A):** the dial turns with the phone so N/E/S/W stay geographically
+  correct: dial rotation = −heading. The red needle points to the venue: needle rotation
+  = bearing − heading. Relative to the dial, the needle therefore sits at the venue's
+  true bearing.
 
 ## Design
 
-Extremely minimalist old maritime compass: ivory/cream background, fine black markings,
-elegant serif type, subtle brass/gold accents. The compass fills most of the screen.
-Very little text, no menus or buttons. Portrait only. It should feel like a novelty,
-not a commercial app.
+A simple, slightly retro compass gadget: intentionally plain, a bit old-fashioned and
+functional. Not a luxury or premium navigation app. The compass is the central element.
+Portrait only, no menus or buttons.
+
+| Element | Value |
+|---|---|
+| Background | `#101010` |
+| Primary markings and text (ring, main ticks, N/E/S/W, title, venue, distance) | off-white `#E8E5DC` |
+| Secondary markings (minor ticks, needle tail) | dark grey `#55534E` |
+| Small label text ("Nearest Guinness") | grey `#8C8A83` |
+| Needle | slim, elongated diamond. Red `#DB3B32` tip toward the venue, dark grey tail opposite. Red is used only for the needle |
+| Typography | Space Mono (SIL OFL, `assets/fonts/` with its OFL.txt), everywhere, including the distance. Space Mono Bold only for N/E/S/W |
+
+Visual weights validated with the user, in 200-unit dial coordinates: ring stroke 2.2,
+ticks 1.5 / 2.2 / 2.8 (5° / 30° / cardinal), needle half-width 4.2.
+
+Avoid: gold or brass, cream backgrounds, luxury looks, decorative ornaments, gradients,
+shadows, slogans and any extra text. Colors live in `src/ui/theme.ts`.
 
 ## Development principles
 
@@ -115,6 +143,10 @@ not a commercial app.
 | 2 | Static compass UI with a mock venue | On-phone screenshots match the design brief |
 | 3 | Live sensors, mock venue on a visible landmark | Needle holds the landmark within ±15° while turning; no flip at north; permission-denied state works |
 | 4 | Overpass search, cache, attribution | Fixture tests pass; results match a map of Paris; fetches only at start or after moving |
-| 5 | Polish: font, empty/offline states, icon | Walk test: following the needle reaches a real pub |
+| 5 | Polish: empty/offline states, icon | Walk test: following the needle reaches a real pub |
 
-Status: milestone 0 validated on the user's iPhone (Expo Go). Milestone 1 done (`src/geo/`).
+Status:
+- Milestone 0 validated on the user's iPhone (Expo Go).
+- Milestone 1 done (`src/geo/`).
+- Milestone 2 validated on the user's iPhone. **The visual design is frozen: make no
+  visual changes unless the user asks.**

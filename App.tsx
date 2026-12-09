@@ -1,37 +1,34 @@
-import { StatusBar } from 'expo-status-bar';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { useFonts } from 'expo-font';
+import { View } from 'react-native';
 
-// Milestone 0 placeholder: confirms the project runs in Expo Go.
-// The compass UI replaces this screen in milestone 2.
+import { target } from './src/config/target';
+import { distanceMeters, initialBearingDegrees, needleRotationDegrees } from './src/geo/geo';
+import { CompassScreen } from './src/ui/CompassScreen';
+import { colors, fonts } from './src/ui/theme';
+import { MOCK_HEADING_DEGREES, MOCK_POSITION, MOCK_VENUE } from './src/venues/mock';
+
 export default function App() {
+  const [fontLoaded, fontError] = useFonts({
+    [fonts.mono]: require('./assets/fonts/SpaceMono-Regular.ttf'),
+    [fonts.monoBold]: require('./assets/fonts/SpaceMono-Bold.ttf'),
+  });
+
+  // Blank screen for the instant the bundled font takes to load.
+  if (!fontLoaded && !fontError) {
+    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  }
+
+  // Milestone 2: static mock data. Live sensors replace it in milestone 3, venue search in milestone 4.
+  const bearing = initialBearingDegrees(MOCK_POSITION, MOCK_VENUE);
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Guinness Compass</Text>
-      <Text style={styles.subtitle}>Setup complete</Text>
-      <StatusBar style="dark" />
-    </View>
+    <CompassScreen
+      title={target.appTitle}
+      label={target.label}
+      venueName={MOCK_VENUE.name}
+      distanceMeters={distanceMeters(MOCK_POSITION, MOCK_VENUE)}
+      needleRotation={bearing === null ? null : needleRotationDegrees(bearing, MOCK_HEADING_DEGREES)}
+      dialRotation={-MOCK_HEADING_DEGREES}
+    />
   );
 }
-
-const serif = Platform.select({ ios: 'Georgia', default: 'serif' });
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F4ECD8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    fontFamily: serif,
-    fontSize: 28,
-    color: '#1A1A1A',
-  },
-  subtitle: {
-    fontFamily: serif,
-    fontSize: 14,
-    fontStyle: 'italic',
-    color: '#9C7A3C',
-    marginTop: 8,
-  },
-});
