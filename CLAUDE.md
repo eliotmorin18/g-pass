@@ -9,7 +9,7 @@ simple. Avoid overengineering.
 One screen only:
 - A large vintage compass whose needle points to the nearest matching venue.
 - The venue name.
-- The straight-line distance, **always in feet** (1 m = 3.28084 ft), even when it's long.
+- The straight-line distance, **always in feet** (international foot: 1 ft = 0.3048 m exactly), even when it's long.
 - Real-time updates from GPS and the compass heading.
 
 Out of scope: auth, databases, backend, maps, music, subscriptions, paid APIs, API keys,
@@ -45,7 +45,7 @@ src/config/target.ts         the only Guinness-specific code: label + search cri
 src/sensors/useLocation.ts   permission + position watch
 src/sensors/useHeading.ts    heading watch + circular smoothing
 src/geo/geo.ts               distance, bearing, angle math, m→ft (pure, unit-tested)
-src/venues/types.ts          Venue { id, name, lat, lon, evidence }
+src/venues/types.ts          Venue { id, name, latitude, longitude, evidence } (structurally a geo `Coordinates`)
 src/venues/mock.ts           fixed venues for development
 src/venues/overpass.ts       OpenStreetMap Overpass provider
 src/venues/useNearestVenue.ts  fetch/cache policy + nearest selection
@@ -54,8 +54,13 @@ src/ui/                      CompassScreen, CompassDial, Needle, theme
 
 Rules:
 - Geo, sensor and UI code only ever see a `Venue`. Nothing outside `target.ts` mentions Guinness.
-- Needle angle = bearing to venue − device heading. Always rotate along the shortest
-  arc, so the needle never spins 360° when the heading wraps from 359° to 0°.
+- Needle angle = bearing to venue − device heading (`needleRotationDegrees`). Animate by
+  `signedAngleDifference` (shortest arc) so the needle never spins 360° at the 359°/0° wrap.
+- `initialBearingDegrees` returns `null` when the two points coincide (bearing undefined).
+  Callers must handle it. Never default it to 0, which would mean "north".
+- Geo math uses a spherical Earth (mean radius 6,371,008.8 m). Against WGS84 it's within
+  0.5% for distance and 0.2° for bearing, which is plenty for this app. Don't replace it
+  with an ellipsoidal library.
 - Heading or GPS updates never trigger network calls. Fetch only at startup, or after
   moving more than the movement threshold (default **500 m**, configurable) from the
   last fetch point. On each GPS update, recompute the nearest venue locally from the cache.
@@ -112,4 +117,4 @@ not a commercial app.
 | 4 | Overpass search, cache, attribution | Fixture tests pass; results match a map of Paris; fetches only at start or after moving |
 | 5 | Polish: font, empty/offline states, icon | Walk test: following the needle reaches a real pub |
 
-Status: milestone 0 validated on the user's iPhone (Expo Go).
+Status: milestone 0 validated on the user's iPhone (Expo Go). Milestone 1 done (`src/geo/`).
