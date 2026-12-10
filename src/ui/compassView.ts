@@ -8,13 +8,13 @@ import {
 import type { HeadingState, LocationState } from '../sensors/types';
 
 export interface CompassView {
-  /** null until there is a GPS fix. */
+  /** null without a GPS fix or without a destination. */
   distanceMeters: number | null;
   /**
    * The destination's true bearing (clockwise from north) for the needle, which turns by
    * needleRotationFor(bearing, heading). The heading itself never goes through React: each
    * reading drives the dial and needle animations directly (see HeadingFeed).
-   * null hides the needle (no fix, no heading, or already at the destination).
+   * null hides the needle (no fix, no heading, no destination, or already there).
    */
   needleBearing: number | null;
   /** Short status text shown in the middle of the dial when the needle can't be shown. */
@@ -31,16 +31,17 @@ export const NOTICES = {
   compassUnavailable: 'Compass unavailable on this device.',
 } as const;
 
+/** `destination` is null while there is no venue to point to (searching, none found, offline). */
 export function buildCompassView(
   location: LocationState,
   heading: HeadingState,
-  destination: Coordinates,
+  destination: Coordinates | null,
 ): CompassView {
   const position = location.status === 'tracking' ? location.position : null;
-  const bearing = position ? initialBearingDegrees(position, destination) : null;
+  const bearing = position && destination ? initialBearingDegrees(position, destination) : null;
 
   return {
-    distanceMeters: position ? distanceMeters(position, destination) : null,
+    distanceMeters: position && destination ? distanceMeters(position, destination) : null,
     needleBearing: heading.status === 'tracking' ? bearing : null,
     notice: noticeFor(location, heading),
   };

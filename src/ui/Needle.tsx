@@ -11,7 +11,7 @@ import { useSmoothRotation } from './useSmoothRotation';
 const CENTER = 100;
 const TIP_LENGTH = 82; // red half, pointing at the venue
 const TAIL_LENGTH = 58; // grey half, only there to read as a needle
-const HALF_WIDTH = 4.2;
+const HALF_WIDTH = 7;
 const PIVOT_RADIUS = 2.6;
 
 const tip = `${CENTER},${CENTER - TIP_LENGTH} ${CENTER + HALF_WIDTH},${CENTER} ${CENTER - HALF_WIDTH},${CENTER}`;
@@ -19,22 +19,26 @@ const tail = `${CENTER},${CENTER + TAIL_LENGTH} ${CENTER + HALF_WIDTH},${CENTER}
 
 interface Props {
   size: number;
-  /** True bearing to the destination, clockwise from north, in degrees. */
-  bearing: number;
+  /**
+   * True bearing to the destination, clockwise from north, in degrees. null: no
+   * destination (searching, or nothing nearby), so the needle spins slowly.
+   */
+  bearing: number | null;
   /** Device heading readings. */
   headingFeed: HeadingFeed;
 }
 
 /**
  * Drawn on top of the dial as a separate view (not inside it), turned by
- * bearing − heading: its own rotation is the needle's on-screen angle.
+ * bearing − heading: its own rotation is the needle's on-screen angle. Keep it mounted
+ * from spinning to pointing, so the same animation swings smoothly onto the destination.
  */
 export function Needle({ size, bearing, headingFeed }: Props) {
   const targetFor = useCallback(
-    (heading: number | null) => needleRotationFor(bearing, heading),
+    (heading: number | null) => (bearing === null ? null : needleRotationFor(bearing, heading)),
     [bearing],
   );
-  const rotate = useSmoothRotation(headingFeed, targetFor);
+  const rotate = useSmoothRotation(headingFeed, targetFor, bearing === null);
 
   const style = useMemo(() => [StyleSheet.absoluteFill, { transform: [{ rotate }] }], [rotate]);
 

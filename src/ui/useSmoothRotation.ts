@@ -13,6 +13,11 @@ import type { HeadingFeed } from '../sensors/headingFeed';
  */
 const SPRING = { stiffness: 100, damping: 20, mass: 1 } as const;
 
+/** Spinning (searching): one slow clockwise turn per period, in small target steps. */
+export const SPIN_PERIOD_MS = 8_000;
+const SPIN_TICK_MS = 50;
+const SPIN_STEP_DEGREES = (360 * SPIN_TICK_MS) / SPIN_PERIOD_MS;
+
 /**
  * A rotation that follows a stream of target angles smoothly, entirely on the UI thread.
  *
@@ -81,14 +86,27 @@ export class SmoothRotation {
 }
 
 /**
+ * One spinning step: the target moves 2.25° clockwise every 50 ms, and the spring (whose
+ * 0.1 s time constant spans two steps) blends the steps into a steady turn.
+ */
+export function spinStep(rotation: SmoothRotation): void {
+  rotation.setTarget(rotation.targetDegrees + SPIN_STEP_DEGREES);
+}
+
+/**
  * The smoothed rotation of one view, following the heading feed without re-rendering:
  * every reading goes straight to the native animation as `targetFor(heading)`. A null
  * result keeps the current target. The animation is created with the view, already at the
  * current target, and stopped with it. Bind the result to `transform: [{ rotate }]`.
+ *
+ * `spinning` ignores the feed and turns slowly instead. When it ends, the same spring
+ * carries on from wherever the spin got to and swings, the short way, onto
+ * `targetFor(heading)`: no jump, no restart, and no offset left from the spin.
  */
 export function useSmoothRotation(
   feed: HeadingFeed,
   targetFor: (heading: number | null) => number | null,
+  spinning = false,
 ): Animated.AnimatedInterpolation<string> {
   const [rotation] = useState(
     () => new SmoothRotation(targetFor(feed.current) ?? 0),
@@ -101,13 +119,17 @@ export function useSmoothRotation(
 
   // Follow the feed. Also re-aims when `targetFor` changes (the needle's bearing moved).
   useEffect(() => {
+    if (spinning) {
+      const timer = setInterval(() => spinStep(rotation), SPIN_TICK_MS);
+      return () => clearInterval(timer);
+    }
     const aim = (heading: number | null) => {
       const target = targetFor(heading);
       if (target !== null) rotation.setTarget(target);
     };
     aim(feed.current);
     return feed.subscribe(aim);
-  }, [feed, rotation, targetFor]);
+  }, [feed, rotation, spinning, targetFor]);
 
   return rotation.rotate;
 }

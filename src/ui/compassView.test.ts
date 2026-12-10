@@ -40,6 +40,13 @@ describe('buildCompassView', () => {
       );
     });
 
+    it('hides the needle and the distance when there is no destination (no venue)', () => {
+      const view = buildCompassView(tracking, headingTracking, null);
+      expect(view.distanceMeters).toBeNull();
+      expect(view.needleBearing).toBeNull();
+      expect(view.notice).toBeNull();
+    });
+
     it('hides the needle without a notice when already at the destination (bearing undefined)', () => {
       const view = buildCompassView(tracking, headingTracking, HERE);
       expect(view.distanceMeters).toBe(0);

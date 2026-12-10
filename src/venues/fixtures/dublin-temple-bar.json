@@ -1,0 +1,223 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-09T21:20:55Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 467744860,
+  "lat": 53.3451323,
+  "lon": -6.2626746,
+  "tags": {
+    "addr:city": "Dublin",
+    "addr:county": "Dublin",
+    "addr:housenumber": "3",
+    "addr:postcode": "D02 CX67",
+    "addr:street": "Crown Alley",
+    "amenity": "pub",
+    "brewery": "guinness;carlsberg;heineken;Smithwick's",
+    "contact:facebook": "https://www.facebook.com/TheOldStoreHouse/",
+    "contact:instagram": "https://www.instagram.com/theoldstorehouse/",
+    "internet_access": "wlan",
+    "name": "The Old Storehouse",
+    "opening_hours": "Mo-Fr 12:00-24:00, Fr,Sa 11:00-02:00, Su 11:00-24:00",
+    "website": "https://theoldstorehouse.ie/",
+    "wheelchair": "no"
+  }
+},
+{
+  "type": "node",
+  "id": 1348371058,
+  "lat": 53.3465755,
+  "lon": -6.2587894,
+  "tags": {
+    "addr:city": "Dublin",
+    "addr:country": "IE",
+    "addr:county": "Dublin",
+    "addr:housenumber": "23-25",
+    "addr:postcode": "D02 XP95",
+    "addr:street": "Westmoreland Street",
+    "amenity": "bar",
+    "brewery": "carlsberg;guinness;heineken",
+    "check_date": "2025-10-20",
+    "contact:facebook": "https://www.facebook.com/Pillarbardublin/",
+    "contact:instagram": "https://www.instagram.com/pillarbardublin",
+    "name": "Pillar Bar",
+    "old_name": "Lafayette",
+    "outdoor_seating": "yes",
+    "wheelchair": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 228284414,
+  "center": {
+    "lat": 53.3469597,
+    "lon": -6.2555287
+  },
+  "tags": {
+    "addr:city": "Dublin",
+    "addr:county": "Dublin",
+    "addr:housenumber": "8-9",
+    "addr:postcode": "D02 TK71",
+    "addr:street": "Poolbeg Street",
+    "amenity": "pub",
+    "brewery": "various;guinness",
+    "building": "retail",
+    "contact:twitter": "@Mulligans6",
+    "name": "Mulligan's",
+    "phone": "+353 1 6775582",
+    "wikidata": "Q6934236",
+    "wikimedia_commons": "Category:Mulligan's",
+    "wikipedia": "en:Mulligan's"
+  }
+},
+{
+  "type": "way",
+  "id": 228287775,
+  "center": {
+    "lat": 53.3463605,
+    "lon": -6.2587368
+  },
+  "tags": {
+    "addr:city": "Dublin",
+    "addr:county": "Dublin",
+    "addr:housenumber": "27",
+    "addr:postcode": "D02 PX77",
+    "addr:street": "Westmoreland Street",
+    "amenity": "pub",
+    "brewery": "guinness;erdinger;various",
+    "building": "retail",
+    "contact:facebook": "https://www.facebook.com/cassidyswestmorland/",
+    "heritage": "4",
+    "indoor_seating": "yes",
+    "name": "Cassidy's",
+    "outdoor_seating": "no",
+    "website": "http://www.cassidysbar.ie/web/home.html"
+  }
+},
+{
+  "type": "way",
+  "id": 228968680,
+  "center": {
+    "lat": 53.3438241,
+    "lon": -6.2635183
+  },
+  "tags": {
+    "addr:city": "Dublin",
+    "addr:county": "Dublin",
+    "addr:housenumber": "1",
+    "addr:postcode": "D02 TW84",
+    "addr:street": "Dame Court",
+    "amenity": "pub",
+    "brewery": "Guinness;smithwick;heineken;Budweiser",
+    "building": "retail",
+    "check_date": "2025-10-19",
+    "contact:instagram": "https://www.instagram.com/stags_head_dublin/",
+    "indoor_seating": "yes",
+    "name": "The Stag's Head",
+    "opening_hours": "Mo-Sa 11:00-24:00; Su",
+    "operator": "Louis Fitzgerald Group",
+    "outdoor_seating": "yes",
+    "website": "https://stagshead.ie/",
+    "wheelchair": "no",
+    "wikidata": "Q16900633",
+    "wikimedia_commons": "Category:Stag's Head, Dublin",
+    "wikipedia": "en:The Stag's Head"
+  }
+},
+{
+  "type": "way",
+  "id": 230101445,
+  "center": {
+    "lat": 53.3449388,
+    "lon": -6.2679274
+  },
+  "tags": {
+    "addr:city": "Dublin",
+    "addr:country": "IE",
+    "addr:county": "Dublin",
+    "addr:housenumber": "13",
+    "addr:postcode": "D08 PN7C",
+    "addr:street": "Essex Gate",
+    "amenity": "pub",
+    "brewery": "yes",
+    "building": "retail",
+    "contact:facebook": "LundyFoots",
+    "contact:instagram": "LundyFootsDublin",
+    "contact:phone": "+353 1 671 1535",
+    "contact:tripadvisor": "14161947",
+    "cuisine": "irish;burger",
+    "heritage": "4",
+    "indoor_seating": "yes",
+    "internet_access": "wlan",
+    "internet_access:fee": "customers",
+    "name": "Lundy Foot’s",
+    "old_name": "The Czech Inn",
+    "operator": "Murray Pub Group",
+    "outdoor_seating": "yes",
+    "ref:vatin": "IE3867449PH",
+    "smoking": "no",
+    "website": "https://www.lundyfoots.ie",
+    "website:menu": "https://www.lundyfoots.ie/menu",
+    "wheelchair": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 351409390,
+  "center": {
+    "lat": 53.3418679,
+    "lon": -6.2653317
+  },
+  "tags": {
+    "addr:city": "Dublin",
+    "addr:county": "Dublin",
+    "addr:housenumber": "51",
+    "addr:postcode": "D02 DV74",
+    "addr:street": "South Great George's Street",
+    "amenity": "pub",
+    "brewery": "Guinness;Beamish;Heineken;Pilsner Urquell;smithwick",
+    "building": "apartments",
+    "building:facade:material": "brick",
+    "building:levels": "4",
+    "check_date": "2026-12-03",
+    "heritage": "4",
+    "name": "The Long Hall",
+    "opening_hours": "Mo-Th 12:30-23:30; Fr 12:30-00:30; Sa 12:30-00:30; Su 12:30-23:00",
+    "start": "1766"
+  }
+},
+{
+  "type": "way",
+  "id": 1218481438,
+  "center": {
+    "lat": 53.3457823,
+    "lon": -6.2575603
+  },
+  "tags": {
+    "addr:city": "Dublin",
+    "addr:country": "IE",
+    "addr:county": "Dublin",
+    "addr:housenumber": "8",
+    "addr:postcode": "D02 PX75",
+    "addr:street": "College Street",
+    "amenity": "pub",
+    "brewery": "various;guinness",
+    "contact:twitter": "https://twitter.com/Doylesintown",
+    "contact:yelp": "https://www.yelp.ie/biz/doyles-dublin-2",
+    "email": "bookings@www.doylesintown.com",
+    "name": "Doyle’s",
+    "opening_hours": "Mo 12:00-24:00, Tu-We 12:00-02:00, Th-Sa 12:00-02:30, Su 15:00-24:00",
+    "phone": "+353 1 671 0616",
+    "website": "https://www.doylesintown.com/",
+    "wheelchair": "limited"
+  }
+}
+
+  ]
+}

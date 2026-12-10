@@ -9,7 +9,7 @@ import { useLocation } from './src/sensors/useLocation';
 import { buildCompassView } from './src/ui/compassView';
 import { CompassScreen } from './src/ui/CompassScreen';
 import { colors, fonts } from './src/ui/theme';
-import { MOCK_DESTINATION } from './src/venues/mock';
+import { useNearestVenue } from './src/venues/useNearestVenue';
 
 export default function App() {
   const [fontLoaded, fontError] = useFonts({
@@ -17,7 +17,16 @@ export default function App() {
     [fonts.monoBold]: require('./assets/fonts/SpaceMono-Bold.ttf'),
   });
 
-  const location = useLocation();
+  const [location, refreshLocation] = useLocation();
+  // Recomputed from the cached venue list at every GPS fix; fetches only when needed.
+  const [search, refreshSearch] = useNearestVenue(
+    location.status === 'tracking' ? location.position : null,
+  );
+  // New search now, and a fresh GPS fix. Ignored while a search is out or right after
+  // another refresh, so repeated taps do nothing.
+  const refresh = () => {
+    if (refreshSearch()) refreshLocation();
+  };
 
   // Heading readings go straight to the dial and needle animations through this feed,
   // without re-rendering anything.
@@ -38,18 +47,24 @@ export default function App() {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 
-  // Milestone 3: live GPS and heading, fixed test destination (venue search comes in milestone 4).
-  const view = buildCompassView(location, heading, MOCK_DESTINATION);
+  const venue = search.status === 'found' ? search.venue : null;
+  const view = buildCompassView(location, heading, venue);
 
   return (
     <CompassScreen
       title={target.appTitle}
       label={target.label}
-      venueName={MOCK_DESTINATION.name}
+      venueName={search.status === 'found' ? search.venue.name : target.messages[search.status]}
       distanceMeters={view.distanceMeters}
       headingFeed={headingFeed}
       needleBearing={view.needleBearing}
+      // Searching, or nothing within reach: the needle turns slowly, unless a sensor notice
+      // needs the dial.
+      needleSpinning={
+        (search.status === 'searching' || search.status === 'notFound') && view.notice === null
+      }
       notice={view.notice}
+      onRefresh={refresh}
     />
   );
 }

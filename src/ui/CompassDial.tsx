@@ -10,15 +10,15 @@ import { useSmoothRotation } from './useSmoothRotation';
 // Drawn in a 200 × 200 box, scaled to `size`. Angles are clockwise from the top.
 const CENTER = 100;
 const RING_RADIUS = 97;
-const RING_WIDTH = 2.2;
+const RING_WIDTH = 3.5;
 const CARDINAL_TOP = 20; // top edge of the N/E/S/W letters, from the top of the box
-const CARDINAL_FONT = 13;
+const CARDINAL_FONT = 15.6; // 13 + 20%
 
 const TICKS = Array.from({ length: 72 }, (_, i) => {
   const angle = i * 5;
-  if (angle % 90 === 0) return { angle, length: 14, width: 2.8, color: colors.marking };
-  if (angle % 30 === 0) return { angle, length: 10, width: 2.2, color: colors.marking };
-  return { angle, length: 6, width: 1.5, color: colors.secondary };
+  if (angle % 90 === 0) return { angle, length: 14, width: 4.5, color: colors.marking };
+  if (angle % 30 === 0) return { angle, length: 10, width: 3.5, color: colors.marking };
+  return { angle, length: 6, width: 2.5, color: colors.minorTick };
 });
 
 const CARDINALS = [

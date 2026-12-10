@@ -8,18 +8,35 @@ simple. Avoid overengineering.
 
 One screen, showing only:
 - The title "Guinness Compass".
-- A large compass whose needle points to the nearest matching venue.
+- A large compass whose needle points to the closest eligible venue within 3 km. While
+  searching (and when nothing is found nearby) the needle spins slowly, like Jack
+  Sparrow's; once a venue is found it swings smoothly onto it.
 - The label "Nearest Guinness".
 - The venue name.
 - The straight-line distance, **always in feet** (international foot: 1 ft = 0.3048 m
   exactly), even when it's long.
+- A small grey refresh icon in the top-right corner: fresh GPS fix + new venue search.
+
+Behaviour:
+- Asks for foreground location permission only while it's undecided. The position is
+  fetched on launch and followed only while the app is in the foreground: never in the
+  background. Coming back to the app (even hours later) restarts location, and the
+  venue search follows the new position.
+- The destination switches by itself when another venue becomes closer.
+- Opening hours are ignored. The venue cache is in memory only: no persistent cache, no
+  offline mode. A network error is never shown as "nothing nearby".
+- A search may take up to about 20 s: acceptable for now, don't optimise the provider
+  or add a data source without a real problem.
 
 The screen updates in real time from GPS and the compass heading. The only other
 text allowed:
 - Sensor status notices (`NOTICES` in `src/ui/compassView.ts`), shown small and grey in
   the middle of the dial, only while the needle is hidden.
-- `--- ft` in place of the distance before the first GPS fix.
-- The no-venue and network-error messages, and the OSM attribution (milestone 4).
+- `--- ft` in place of the distance without a GPS fix or without a venue.
+- In place of the venue name when there is no venue (`messages` in `target.ts`):
+  "Searching for Guinness…", "No Guinness found nearby", "Network unavailable".
+- "© OpenStreetMap contributors" at the bottom, small and grey, tappable (opens the OSM
+  copyright page). Always shown, since every venue comes from OSM.
 
 Out of scope: auth, databases, backend, maps, music, subscriptions, paid APIs, API keys,
 an arrival experience, other drinks/products, standalone builds or app-store publishing.
@@ -46,32 +63,39 @@ npm test             # jest
 
 ## Architecture
 
-Planned layout (create each file only when its milestone needs it):
+Layout:
 
 ```
-App.tsx                        loads the font, runs the sensor hooks → buildCompassView → CompassScreen
-src/config/target.ts           the only Guinness-specific code: title, label (+ search criteria in M4)
+App.tsx                        loads the font, runs the sensor hooks and useNearestVenue →
+                               buildCompassView → CompassScreen
+src/config/target.ts           the only Guinness-specific code: title, label, amenities,
+                               evidence rules, venue messages
 src/geo/geo.ts                 distance, bearing, angle math, unwrapAngle, m→ft (pure, unit-tested)
 src/sensors/types.ts           LocationState, HeadingState
 src/sensors/readings.ts        pure validation of raw GPS fixes and compass readings (unit-tested)
 src/sensors/useLocation.ts     services check + foreground permission + position watch
 src/sensors/useHeading.ts      heading watch (true north, magnetic fallback)
 src/sensors/headingFeed.ts     latest heading + subscribers: readings reach the views outside React
-src/venues/types.ts            Venue extends Coordinates { id, name } (+ match evidence in M4)
-src/venues/mock.ts             MOCK_DESTINATION: the fixed test destination (edit to test)
-src/venues/overpass.ts         OpenStreetMap Overpass provider (M4)
-src/venues/useNearestVenue.ts  fetch/cache policy + nearest selection (M4)
+src/venues/types.ts            Venue extends Coordinates { id, name, evidence }
+src/venues/overpass.ts         Overpass query (bounding box), parsing + filtering, instances, fetchVenues
+src/venues/venueFinder.ts      pure: cache, refresh and retry policy, nearestVenue (unit-tested)
+src/venues/useNearestVenue.ts  React hook: VenueFinder + fetchVenues, dev logs
+src/venues/fixtures/           real recorded Overpass responses (Paris, Dublin) for tests
 src/ui/compassView.ts          pure: sensor states + destination → distance, needle bearing, notice;
                                dialRotationFor / needleRotationFor (the only place heading meets bearing)
 src/ui/useSmoothRotation.ts    SmoothRotation (unwrapped targets, native tracking spring), per-view hook
-src/ui/                        CompassScreen, CompassDial, Needle, theme, formatDistance
+src/ui/                        CompassScreen, CompassDial, Needle, RefreshButton, theme,
+                               formatDistance
 ```
 
-`CompassScreen` is presentational. It takes title, label, venue name, distance in metres
-(`null` shows `--- ft`), the heading feed, the needle bearing (`null` hides the needle)
-and notice. The dial and the needle are sibling `Animated.View`s (needle on top, **not
-nested**), each wrapping a memoized SVG in a 200 × 200 box. Each follows the heading feed
-itself, so heading readings never re-render anything.
+`CompassScreen` is presentational. It takes title, label, venue name (or search message),
+distance in metres (`null` shows `--- ft`), the heading feed, the needle bearing (`null`
+hides the needle unless it spins), a spin flag, the notice and `onRefresh`. The refresh
+button and the OSM attribution are placed absolutely, so they don't move the layout. The
+dial and the needle are sibling `Animated.View`s (needle on top, **not nested**), each
+wrapping a memoized SVG in a 200 × 200 box. Each follows the heading feed itself, so
+heading readings never re-render anything. `Needle` with a null bearing spins; it stays
+mounted from spinning to pointing so the same animation swings onto the destination.
 
 Rules:
 - Geo, sensor and UI code only ever see a `Venue`. Nothing outside `target.ts` mentions Guinness.
@@ -85,6 +109,11 @@ Rules:
 - Animated values live and die with their view: create each `SmoothRotation` inside the
   component that renders it (`useSmoothRotation`), never above it. React Native detaches an
   `Animated.Value` once no view uses it, and detaching stops its tracking spring for good.
+- The searching spin also lives in `useSmoothRotation` (`spinning`): every 50 ms the
+  target moves 2.25° clockwise (one turn per 8 s) and the same spring blends the steps.
+  When the spin ends, the spring carries on from where it is and takes the short way to
+  bearing − heading: no jump, no restart, no offset. Never drive the needle with a
+  second animation (a separate spinner can't hand its angle over without a jump).
 - Smoothing lives only in `useSmoothRotation`. Each new angle is unwrapped with
   `unwrapAngle` (shortest arc, so no 360° spin at north) and written to a target
   `Animated.Value`. A native-driven `Animated.spring` started once *tracks* that target:
@@ -100,32 +129,68 @@ Rules:
     moving, no more readings come, so such a filter would freeze short of the true heading.
 - Sensors: heading starts only after location permission is granted, because iOS
   refuses otherwise. Invalid readings are dropped and the last good one kept (see
-  `readings.ts`). Every subscription is removed on unmount, including one that finishes
-  starting after the screen is gone. If access was blocked, `useLocation` retries when
-  the app returns to the foreground.
+  `readings.ts`), and so are fixes older than 2 min (the OS may first hand over a cached
+  one when the watch starts). Every subscription is removed on unmount, including one
+  that finishes starting after the screen is gone.
+- Location runs only in the foreground: `useLocation` stops the position watch when the
+  app goes to the background ('inactive' keeps it: permission dialog, Control Center)
+  and restarts it on return or on refresh, re-checking services and permission. While
+  restarting it keeps the last position (no "Waiting for GPS" flash, heading untouched)
+  until the new fix replaces it. It requests permission only while undecided.
 - `initialBearingDegrees` returns `null` when the two points coincide (bearing undefined).
   Callers must handle it. Never default it to 0, which would mean "north".
 - Geo math uses a spherical Earth (mean radius 6,371,008.8 m). Against WGS84 it's within
   0.5% for distance and 0.2° for bearing, which is plenty for this app. Don't replace it
   with an ellipsoidal library.
-- Heading or GPS updates never trigger network calls. Fetch only at startup, or after
-  moving more than the movement threshold (default **500 m**, configurable) from the
-  last fetch point. On each GPS update, recompute the nearest venue locally from the cache.
+- Venue search (`venueFinder.ts`): one fixed radius of **3 km**, no expansion. Each fetch
+  asks for the box around a **4 km** circle and is refreshed only after moving more than
+  **500 m** from where it was made. Within 1 km of that point the user's whole 3 km circle
+  is in the cache, so the nearest venue picked from it is the true nearest; beyond that,
+  show "searching" or "offline", never a possibly wrong venue. Keep FETCH − SEARCH larger
+  than the refresh distance, or results go stale while a refresh is on its way.
+- The nearest venue is recomputed from the cache at every GPS fix, so the destination
+  switches by itself when another venue gets closer. Heading updates never reach the
+  search, and GPS updates only cause a fetch past the 500 m threshold. One request at a
+  time. After a failure, wait 15 s, 30 s, 1 min, 2 min, then 5 min between retries,
+  whatever the GPS does. A failed refresh keeps the cache while it still covers the area.
+- An error is never shown as "no venue". A failed or incomplete answer throws: HTTP error,
+  HTML error page (sent with HTTP 200), `runtime error` remark, no answer within 25 s.
+  Only a successful answer with no match within 3 km means "No Guinness found nearby".
+- Manual refresh (`VenueFinder.refresh`): forget the cache, search again now from the
+  latest position ("searching", needle spinning), then restart location for a fresh fix
+  (its new position follows the normal 500 m rule). Ignored while a request is out or
+  within 10 s of the last manual refresh, so repeated taps do nothing. Automatic refresh
+  is independent of it. Back in the foreground, a failed search retries at once
+  (`retryNow`) instead of waiting out its backoff.
+- Elements are checked again on the device: amenity, evidence, a name, valid coordinates
+  (nodes: lat/lon; ways and relations: `center`). Duplicates (same OSM id) are dropped.
 
 ## Validated decisions
 
-- **Venue data:** OpenStreetMap through the public Overpass API. No key, no backend.
-  Results quality will be checked in Paris before committing to it long-term.
+- **Venue data:** OpenStreetMap through public Overpass instances. No key, no backend.
   Respect fair use: cache results, use the movement threshold, back off after errors.
+  Instances (`ENDPOINTS` in `overpass.ts`), tried in order until one answers:
+  - dresel.systems (Europe extract, daily data, 4 parallel queries per IP, asks for a
+    User-Agent naming the app). Only asked inside a box its data is known to cover
+    (lat 37.5–71.5, lon −25–30: has Kaliningrad, Pskov, Istanbul, Reykjavik; not North
+    Africa), because outside it would wrongly answer "nothing here".
+  - Private.coffee (worldwide, minutely data, "no rate limit", "feel free to use our
+    service in any project"). It was down (database error page) during M4.
+  - Not overpass-api.de: its policy discourages use by apps.
+  The User-Agent is generic (`PubCompass/1.0 (personal non-commercial app)`), nothing
+  about the user. Query: a bounding box (faster than `around`), `out center tags`.
+  Checked in Paris (M4): dense, well tagged results in the centre, sparse in the suburbs.
 - **Candidates:** pubs and bars (`amenity=pub|bar`) with at least one piece of evidence:
   an explicit Guinness reference (e.g. a `brewery` tag containing Guinness), an Irish
   pub tag (`cuisine=irish`, `theme=irish`), or a name containing "Irish" or "Guinness"
   (case-insensitive). Never select generic bars. Don't infer from names starting "O'…".
 - **Selection:** the closest valid match always wins, whatever its evidence type.
-- **Search radius:** expand through 2 → 5 → 10 → 25 → 50 km. Stop at the first radius
-  that returns a match.
-- **No venue within 50 km:** the needle spins slowly, with a short message. A network
-  error is a separate state with its own message, never shown as "no venue".
+- **Search radius:** fixed 3 km around the current position (replaces the earlier
+  2 → 50 km expansion). The closest eligible venue within 3 km is always the one shown.
+- **Searching:** the needle spins slowly (one turn every 8 s) with "Searching for
+  Guinness…". **No venue within 3 km:** it keeps spinning, with "No Guinness found
+  nearby". A network error or timeout is a separate state ("Network unavailable", needle
+  hidden), never shown as "no venue".
 - **Heading:** use `trueHeading`. If it's unavailable (`-1`) or not finite, fall back to
   `magHeading`. Known limitations:
   - The magnetic fallback is off by the local magnetic declination: about +1° to +2°
@@ -135,7 +200,7 @@ Rules:
     indoors, and need occasional figure-8 calibration. Calibration level isn't used:
     on iOS, "0" can mean either inaccurate or invalid, and on Android it starts at 0.
   - Heading is the direction of the phone's top edge, most reliable with the phone held flat.
-- **Attribution:** show "© OpenStreetMap contributors" once real data is displayed.
+- **Attribution:** "© OpenStreetMap contributors", always shown at the bottom, tappable.
 - **Distribution:** Expo Go only, for now.
 - **Dial (option A):** the dial turns with the phone so N/E/S/W stay geographically
   correct: dial rotation = −heading. The red needle points to the venue: needle rotation
@@ -146,19 +211,22 @@ Rules:
 
 A simple, slightly retro compass gadget: intentionally plain, a bit old-fashioned and
 functional. Not a luxury or premium navigation app. The compass is the central element.
-Portrait only, no menus or buttons.
+Portrait only, no menus; the only button is the small refresh icon.
 
 | Element | Value |
 |---|---|
 | Background | `#101010` |
 | Primary markings and text (ring, main ticks, N/E/S/W, title, venue, distance) | off-white `#E8E5DC` |
-| Secondary markings (minor ticks, needle tail) | dark grey `#55534E` |
-| Small label text ("Nearest Guinness") | grey `#8C8A83` |
-| Needle | slim, elongated diamond. Red `#DB3B32` tip toward the venue, dark grey tail opposite. Red is used only for the needle |
+| Minor ticks | grey `#6E6C66` (a little brighter than the needle tail) |
+| Needle tail | dark grey `#55534E` |
+| Small label text ("Nearest Guinness"), attribution, refresh icon | grey `#8C8A83` |
+| Needle | elongated diamond. Red `#DB3B32` tip toward the venue, dark grey tail opposite. Red is used only for the needle |
 | Typography | Space Mono (SIL OFL, `assets/fonts/` with its OFL.txt), everywhere, including the distance. Space Mono Bold only for N/E/S/W |
 
-Visual weights validated with the user, in 200-unit dial coordinates: ring stroke 2.2,
-ticks 1.5 / 2.2 / 2.8 (5° / 30° / cardinal), needle half-width 4.2.
+Visual weights, in 200-unit dial coordinates (made more substantial at the user's
+request after M4; earlier values in parentheses): ring stroke 3.5 (2.2), ticks 2.5 / 3.5
+/ 4.5 (1.5 / 2.2 / 2.8) for 5° / 30° / cardinal, needle width 14 (8.4, half-width 7),
+N/E/S/W letters 15.6 (13). Refresh icon: 22 pt, top 58, right 20.
 
 Avoid: gold or brass, cream backgrounds, luxury looks, decorative ornaments, gradients,
 shadows, slogans and any extra text. Colors live in `src/ui/theme.ts`.
@@ -185,18 +253,27 @@ shadows, slogans and any extra text. Colors live in `src/ui/theme.ts`.
 | 2 | Static compass UI with a mock venue | On-phone screenshots match the design brief |
 | 3 | Live sensors, mock venue on a visible landmark | Needle holds the landmark within ±15° while turning; no flip at north; permission-denied state works |
 | 4 | Overpass search, cache, attribution | Fixture tests pass; results match a map of Paris; fetches only at start or after moving |
-| 5 | Polish: empty/offline states, icon | Walk test: following the needle reaches a real pub |
+| 5 | Polish: icon | Walk test: following the needle reaches a real pub |
 
 Status:
 - Milestone 0 validated on the user's iPhone (Expo Go).
 - Milestone 1 done (`src/geo/`).
 - Milestone 2 validated on the user's iPhone. **The visual design is frozen: make no
-  visual changes unless the user asks.**
+  visual changes unless the user asks.** (The user asked for heavier weights after M4:
+  see Design.)
 - Milestone 3 implemented: live GPS and heading, option A dial, smoothing, permission
-  and sensor states, with a fixed test destination (`MOCK_DESTINATION`, default Eiffel
-  Tower). Rotation reworked for smoothness (native tracking spring, no re-render per
-  heading reading). A first rework nested the needle inside the dial and the needle ended
+  and sensor states, with a fixed test destination (removed in M4). Rotation reworked for
+  smoothness (native tracking spring, no re-render per heading reading). A first rework nested the needle inside the dial and the needle ended
   up about 90° off on the phone; with the needle back to a sibling view turned by
   bearing − heading it points correctly. **Validated on the user's iPhone (direction and
   smoothness): the heading animation and compass calculations are frozen.** In dev, the
   Metro terminal logs the heading source and sensor errors.
+- Milestone 4 validated on the user's iPhone: real venues from Overpass within a fixed
+  3 km radius, cache and refresh policy, searching / not found (spinning needle) /
+  network states, OSM attribution. In dev, the Metro terminal logs each venue search (matches and time, or
+  why it failed).
+- MVP finalisation (after M4): foreground-only location restarted on return, manual
+  refresh icon, spinning needle while searching that swings onto the venue, heavier dial
+  and needle. **The native MVP is validated on the user's iPhone** (design, compass, GPS,
+  venue search, loading animation, refresh). The needle keeps spinning when nothing is
+  found nearby (user's decision).

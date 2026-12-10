@@ -1,7 +1,7 @@
 import { normalizeDegrees } from '../geo/geo';
 import { HeadingFeed } from '../sensors/headingFeed';
 import { dialRotationFor, needleRotationFor } from './compassView';
-import { SmoothRotation } from './useSmoothRotation';
+import { SPIN_PERIOD_MS, SmoothRotation, spinStep } from './useSmoothRotation';
 
 // The native spring itself can't run in Jest; these tests cover the targets it is given.
 
@@ -84,5 +84,63 @@ describe('dial and needle driven by the heading feed', () => {
     feed.push(null);
     expect(normalizeDegrees(dial.targetDegrees)).toBe(0);
     expect(needle.targetDegrees).toBeCloseTo(160, 9);
+  });
+});
+
+describe('spinning while searching, then pointing', () => {
+  const BEARING = 250;
+  /** Same angle modulo 360. */
+  const expectSameAngle = (actual: number, expected: number) => {
+    const difference = normalizeDegrees(actual - expected);
+    expect(Math.min(difference, 360 - difference)).toBeLessThan(1e-9);
+  };
+
+  it('turns clockwise, one turn per period, in small even steps that never wrap back', () => {
+    const rotation = new SmoothRotation(350);
+    const steps = SPIN_PERIOD_MS / 50;
+    let previous = rotation.targetDegrees;
+    for (let i = 0; i < steps; i++) {
+      spinStep(rotation);
+      expect(rotation.targetDegrees - previous).toBeCloseTo(2.25, 9);
+      previous = rotation.targetDegrees;
+    }
+    expect(rotation.targetDegrees).toBeCloseTo(350 + 360, 9);
+  });
+
+  it('swings onto bearing − heading the short way, with no offset left from the spin', () => {
+    const feed = new HeadingFeed();
+    feed.push(20);
+    const dial = follow(feed, dialRotationFor);
+
+    // Searching: the needle spins for a while and stops at an arbitrary angle.
+    const needle = new SmoothRotation(0);
+    for (let i = 0; i < 1234; i++) spinStep(needle);
+    const spunTo = needle.targetDegrees;
+
+    // Found: from now on it follows the feed exactly like a needle that never spun.
+    const targetFor = (heading: number | null) => needleRotationFor(BEARING, heading);
+    const aim = (heading: number | null) => {
+      const target = targetFor(heading);
+      if (target !== null) needle.setTarget(target);
+    };
+    aim(feed.current);
+    feed.subscribe(aim);
+    expect(Math.abs(needle.targetDegrees - spunTo)).toBeLessThanOrEqual(180);
+
+    for (const heading of [20, 90, 181, 359, 2, 270, 0]) {
+      feed.push(heading);
+      expectSameAngle(needle.targetDegrees, BEARING - heading);
+      // Relative to the dial, the needle sits at the venue's true bearing.
+      expectSameAngle(needle.targetDegrees - dial.targetDegrees, BEARING);
+    }
+  });
+
+  it('spins again from wherever it points (e.g. after a manual refresh)', () => {
+    const needle = new SmoothRotation(0);
+    needle.setTarget(needleRotationFor(BEARING, 40)!); // pointing at 210°
+    const pointing = needle.targetDegrees;
+    spinStep(needle);
+    expect(needle.targetDegrees - pointing).toBeCloseTo(2.25, 9);
+    expectSameAngle(needle.targetDegrees, 212.25);
   });
 });
