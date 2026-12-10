@@ -60,6 +60,8 @@ describe('buildCompassView', () => {
       [{ status: 'waiting' } as HeadingState, NOTICES.waitingForCompass],
       [{ status: 'noSignal' } as HeadingState, NOTICES.noCompassSignal],
       [{ status: 'unavailable' } as HeadingState, NOTICES.compassUnavailable],
+      [{ status: 'needsPermission' } as HeadingState, NOTICES.tapToEnableCompass], // web
+      [{ status: 'denied' } as HeadingState, NOTICES.compassDenied], // web
     ])('%p: hides the needle, keeps the distance', (heading, notice) => {
       const view = buildCompassView(tracking, heading, NORTH_OF_HERE);
       expect(view.needleBearing).toBeNull();

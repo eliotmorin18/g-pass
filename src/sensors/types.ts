@@ -23,5 +23,9 @@ export type HeadingState =
   | { status: 'noSignal' }
   /** The platform reported that no compass is available. */
   | { status: 'unavailable' }
+  /** Web (iOS Safari): compass events must be allowed, and that can only be asked on a tap. */
+  | { status: 'needsPermission' }
+  /** Web: compass access was refused. A tap asks again. */
+  | { status: 'denied' }
   /** Readings are arriving. The degrees themselves go to a callback, not into React state. */
   | { status: 'tracking'; source: HeadingSource };

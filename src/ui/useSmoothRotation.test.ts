@@ -1,5 +1,6 @@
 import { normalizeDegrees } from '../geo/geo';
 import { HeadingFeed } from '../sensors/headingFeed';
+import { headingFromOrientation } from '../sensors/readings';
 import { dialRotationFor, needleRotationFor } from './compassView';
 import { SPIN_PERIOD_MS, SmoothRotation, spinStep } from './useSmoothRotation';
 
@@ -142,5 +143,45 @@ describe('spinning while searching, then pointing', () => {
     spinStep(needle);
     expect(needle.targetDegrees - pointing).toBeCloseTo(2.25, 9);
     expectSameAngle(needle.targetDegrees, 212.25);
+  });
+});
+
+describe('web compass readings across north (iOS Safari)', () => {
+  const BEARING = 250;
+
+  it.each([
+    ['portrait', 0],
+    ['landscape, turned clockwise', -90],
+    ['landscape, turned counter-clockwise', 90],
+  ])('%s: small steps, no 360° spin, needle locked to the dial', (_, screenAngle) => {
+    const feed = new HeadingFeed();
+    const push = (compass: number) =>
+      feed.push(
+        headingFromOrientation(
+          { webkitCompassHeading: compass, alpha: null, absolute: false },
+          screenAngle,
+        ),
+      );
+
+    // The top of the screen sweeps back and forth across north, in 0.5° steps.
+    const sweep: number[] = [];
+    for (let i = 0; i <= 80; i++) sweep.push(normalizeDegrees(-20 + i * 0.5 - screenAngle));
+    for (let i = 80; i >= 0; i--) sweep.push(normalizeDegrees(-20 + i * 0.5 - screenAngle));
+
+    push(sweep[0]);
+    const dial = follow(feed, dialRotationFor);
+    const needle = follow(feed, (heading) => needleRotationFor(BEARING, heading));
+    const offset = needle.targetDegrees - dial.targetDegrees;
+    const start = dial.targetDegrees;
+
+    let previousDial = dial.targetDegrees;
+    for (const compass of sweep) {
+      push(compass);
+      expect(Math.abs(dial.targetDegrees - previousDial)).toBeLessThanOrEqual(0.5 + 1e-9);
+      expect(needle.targetDegrees - dial.targetDegrees).toBeCloseTo(offset, 9);
+      previousDial = dial.targetDegrees;
+    }
+    // Back where it started, with no turn accumulated on the way.
+    expect(dial.targetDegrees).toBeCloseTo(start, 9);
   });
 });

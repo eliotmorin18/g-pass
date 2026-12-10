@@ -29,6 +29,9 @@ export const NOTICES = {
   waitingForCompass: 'Waiting for compass…',
   noCompassSignal: 'No compass reading. Move the phone in a figure 8.',
   compassUnavailable: 'Compass unavailable on this device.',
+  // Web only (iOS Safari asks for compass access on a tap).
+  tapToEnableCompass: 'Tap to enable the compass.',
+  compassDenied: 'Compass access denied. Tap to try again.',
 } as const;
 
 /** `destination` is null while there is no venue to point to (searching, none found, offline). */
@@ -86,6 +89,10 @@ function noticeFor(location: LocationState, heading: HeadingState): string | nul
       return NOTICES.noCompassSignal;
     case 'unavailable':
       return NOTICES.compassUnavailable;
+    case 'needsPermission':
+      return NOTICES.tapToEnableCompass;
+    case 'denied':
+      return NOTICES.compassDenied;
     case 'tracking':
       return null;
   }

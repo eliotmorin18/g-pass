@@ -52,3 +52,32 @@ export function positionFromReading(coords: {
   }
   return { position: { latitude, longitude }, accuracyMeters: accuracy };
 }
+
+/**
+ * Web: the heading of the top of the *screen* (degrees clockwise from north) from a
+ * `deviceorientation` or `deviceorientationabsolute` event, or null if it carries none.
+ *
+ * - iOS Safari: `webkitCompassHeading`, clockwise from *magnetic* north (WebKit reads
+ *   CoreLocation's magnetic heading), negative when it has none.
+ * - Other browsers: an absolute `alpha`, counter-clockwise from north: 360 − alpha.
+ *
+ * Both describe the top edge of the *device*. When the page is shown rotated, the top of
+ * the screen is another edge, so the screen's rotation is added: `window.orientation`,
+ * 90 when the phone is turned counter-clockwise, −90 clockwise, 180 upside down.
+ */
+export function headingFromOrientation(
+  event: { webkitCompassHeading?: number | null; alpha: number | null; absolute: boolean },
+  screenAngleDegrees: number,
+): number | null {
+  const { webkitCompassHeading: compass, alpha, absolute } = event;
+  let device: number;
+  if (typeof compass === 'number' && Number.isFinite(compass) && compass >= 0) {
+    device = compass;
+  } else if (absolute && typeof alpha === 'number' && Number.isFinite(alpha)) {
+    device = 360 - alpha;
+  } else {
+    return null;
+  }
+  const screenAngle = Number.isFinite(screenAngleDegrees) ? screenAngleDegrees : 0;
+  return normalizeDegrees(device + screenAngle);
+}

@@ -41,11 +41,26 @@ text allowed:
 Out of scope: auth, databases, backend, maps, music, subscriptions, paid APIs, API keys,
 an arrival experience, other drinks/products, standalone builds or app-store publishing.
 
+## Web version (in progress)
+
+The same app also runs in iPhone Safari, built with Expo Web from the same code. The native
+app must stay fully functional. Web milestones, one at a time, each validated by the user:
+
+| # | Scope |
+|---|---|
+| W1 | Real GPS and accurate compass heading in iPhone Safari (static export through a temporary tunnel) |
+| W2 | Full app parity on web, true-north decision, landscape |
+| W3 | PWA: manifest, icons from `logo/` (not used before W3), standalone, safe areas |
+| W4 | Hosting, only with the user's approval |
+
+Not yet: logo integration, PWA installation, music, production hosting.
+
 ## Stack
 
 Expo SDK 58 (managed, run in **Expo Go on a physical phone**: simulators have no real
 compass), React Native, TypeScript strict, expo-location, react-native-svg, expo-font
-(one bundled font), built-in `Animated`, Jest via `jest-expo`.
+(one bundled font), built-in `Animated`, Jest via `jest-expo`. Web: `react-dom`,
+`react-native-web`, `@expo/metro-runtime` (static export).
 
 - Add packages with `npx expo install <pkg>` so versions match the SDK. Its
   `-- --save-dev` flag is ignored: move dev-only packages to `devDependencies` by hand.
@@ -59,7 +74,22 @@ compass), React Native, TypeScript strict, expo-location, react-native-svg, expo
 npm start            # Metro + QR code for Expo Go
 npm run typecheck    # tsc --noEmit
 npm test             # jest
+npx expo export -p ios           # native build check (also -p android)
+npx expo export -p web           # static web build → dist/ (git-ignored)
 ```
+
+Testing the web build on the iPhone (needs HTTPS for GPS and compass). Serve **only the
+static export**, never the dev server, through a temporary Cloudflare quick tunnel
+(`cloudflared` is the official release binary in `~/.local/bin`: the Homebrew install
+failed on this Mac):
+
+```
+python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
+~/.local/bin/cloudflared tunnel --url http://localhost:8080   # prints https://….trycloudflare.com
+```
+
+Append `?debug` to the URL for the temporary W1 readout (heading = compass + screen angle,
+accuracy, events/s, GPS accuracy, bearing). Stop both processes when done.
 
 ## Architecture
 
@@ -75,6 +105,9 @@ src/sensors/types.ts           LocationState, HeadingState
 src/sensors/readings.ts        pure validation of raw GPS fixes and compass readings (unit-tested)
 src/sensors/useLocation.ts     services check + foreground permission + position watch
 src/sensors/useHeading.ts      heading watch (true north, magnetic fallback)
+src/sensors/useLocation.web.ts web: navigator.geolocation watch (high accuracy), same contract
+src/sensors/useHeading.web.ts  web: deviceorientation (iOS webkitCompassHeading), tap-to-allow
+                               on iOS, screen angle added; same contract
 src/sensors/headingFeed.ts     latest heading + subscribers: readings reach the views outside React
 src/venues/types.ts            Venue extends Coordinates { id, name, evidence }
 src/venues/overpass.ts         Overpass query (bounding box), parsing + filtering, instances, fetchVenues
@@ -86,7 +119,14 @@ src/ui/compassView.ts          pure: sensor states + destination → distance, n
 src/ui/useSmoothRotation.ts    SmoothRotation (unwrapped targets, native tracking spring), per-view hook
 src/ui/                        CompassScreen, CompassDial, Needle, RefreshButton, theme,
                                formatDistance
+src/ui/DebugReadout(.web).tsx  TEMPORARY (W1): `?debug` sensor readout on web; null on native
 ```
+
+Platform code: Metro picks `x.web.ts` over `x.ts` for the web build only. Keep web
+differences in those files (today: the two sensor hooks and the debug readout). Each web
+file implements the same contract as its native twin and ends with
+`useX satisfies typeof Native.useX` (type-only import), so a signature drift fails the
+typecheck. Everything else (geo, venues, view model, screen, animation) is shared.
 
 `CompassScreen` is presentational. It takes title, label, venue name (or search message),
 distance in metres (`null` shows `--- ft`), the heading feed, the needle bearing (`null`
@@ -137,6 +177,22 @@ Rules:
   and restarts it on return or on refresh, re-checking services and permission. While
   restarting it keeps the last position (no "Waiting for GPS" flash, heading untouched)
   until the new fix replaces it. It requests permission only while undecided.
+- Web sensors (HTTPS only):
+  - Location: `watchPosition` with high accuracy, same foreground rule and 2 min fix age
+    as native (expo-location's web watch is not used: no high accuracy, errors dropped).
+    The browser prompts by itself; a refusal is `denied`, other errors keep the last fix.
+  - Heading: iOS Safari's `webkitCompassHeading` (magnetic, relative to the device's top
+    edge); elsewhere an absolute `alpha` (heading = 360 − alpha); anything else is
+    ignored. The screen angle (`window.orientation` first: iOS's `screen.orientation.angle`
+    has had the wrong sign) is added, so the heading is that of the top of the screen in
+    any orientation (`headingFromOrientation`, unit-tested, including across 0/360°).
+  - iOS sends nothing until the user allows motion & orientation, which can only be
+    asked from a tap: state `needsPermission` ("Tap to enable the compass.", needle
+    hidden), any tap asks; a refusal is `denied` ("Compass access denied. Tap to try
+    again."). Readings that arrive anyway (already allowed) switch to tracking directly.
+  - Animation: RN-web has no native driver, so the same tracking spring runs in JS and
+    re-renders the two animated views each frame (keeps velocity on retarget, settles
+    exactly on the target: checked in Chrome at 60 fps). Don't add a web-specific animation.
 - `initialBearingDegrees` returns `null` when the two points coincide (bearing undefined).
   Callers must handle it. Never default it to 0, which would mean "north".
 - Geo math uses a spherical Earth (mean radius 6,371,008.8 m). Against WGS84 it's within
@@ -200,8 +256,14 @@ Rules:
     indoors, and need occasional figure-8 calibration. Calibration level isn't used:
     on iOS, "0" can mean either inaccurate or invalid, and on Android it starts at 0.
   - Heading is the direction of the phone's top edge, most reliable with the phone held flat.
+- **Web heading (user's decision, W1):** magnetic for now (iOS Safari only exposes the
+  magnetic heading). Measure the actual difference against the native app on the iPhone
+  before adding any magnetic declination correction.
+- **Web data:** the Overpass instances answer CORS (`Access-Control-Allow-Origin: *`,
+  User-Agent allowed), so the browser queries them directly, as the native app does.
 - **Attribution:** "© OpenStreetMap contributors", always shown at the bottom, tappable.
-- **Distribution:** Expo Go only, for now.
+- **Distribution:** Expo Go only, for now. Web: tested through a temporary quick tunnel
+  serving the static export only; hosting waits for W4 and the user's approval.
 - **Dial (option A):** the dial turns with the phone so N/E/S/W stay geographically
   correct: dial rotation = −heading. The red needle points to the venue: needle rotation
   = bearing − heading. Relative to the dial, the needle therefore sits at the venue's
@@ -276,4 +338,10 @@ Status:
   refresh icon, spinning needle while searching that swings onto the venue, heavier dial
   and needle. **The native MVP is validated on the user's iPhone** (design, compass, GPS,
   venue search, loading animation, refresh). The needle keeps spinning when nothing is
-  found nearby (user's decision).
+  found nearby (user's decision). Committed.
+- Web W1 **validated on the user's iPhone** (Safari, through the tunnel): GPS, venue
+  search and compass orientation work. Web sensor hooks, tap-to-enable compass,
+  screen-angle compensation, temporary `?debug` readout. Also checked in headless Chrome
+  with faked sensors: rotations settle exactly (0/90/180/270° screen angles, sweeps
+  across north), tap → permission → tracking, refusal notice. Native iOS/Android bundles
+  build without any web-only code. Remove `DebugReadout` in W2.
