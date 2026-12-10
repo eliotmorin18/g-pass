@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <!-- Safari tints its toolbars with this. Same as colors.background in src/ui/theme.ts. -->
+    <meta name="theme-color" content="#101010" />
+    <title>%WEB_TITLE%</title>
+    <!-- Expo's default template (react-native-web style reset), plus the "mobile Safari" block. -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+    <style id="mobile-safari">
+      html,
+      body {
+        /* No white page while loading, nor beside the safe areas in landscape. */
+        background-color: #101010;
+        /* The page never scrolls: no rubber-band bounce. */
+        overscroll-behavior: none;
+      }
+      html {
+        /* The turning dial and needle boxes reach past the screen edges (their corners are
+           empty): the page must never pan. Expo's reset only sets this on body. */
+        overflow: hidden;
+        /* Keep the designed font sizes in landscape (iOS enlarges text otherwise). */
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+        /* No double-tap zoom on taps (tap to enable the compass, refresh). */
+        touch-action: manipulation;
+      }
+      body {
+        /* Like the native app: no text selection, callout or grey flash on long press or tap. */
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

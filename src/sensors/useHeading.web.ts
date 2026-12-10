@@ -9,20 +9,9 @@ const NO_SIGNAL_TIMEOUT_MS = 5000;
 
 const WAITING: HeadingState = { status: 'waiting' };
 
-/** iOS Safari's non-standard additions. */
-type CompassEvent = DeviceOrientationEvent & {
-  webkitCompassHeading?: number;
-  webkitCompassAccuracy?: number;
-};
+/** iOS Safari's non-standard addition. */
+type CompassEvent = DeviceOrientationEvent & { webkitCompassHeading?: number };
 type PermissionApi = { requestPermission?: () => Promise<'granted' | 'denied'> };
-
-/** Raw values for the temporary `?debug` readout (W1 validation only). */
-export const compassDebug = {
-  raw: null as number | null,
-  accuracy: null as number | null,
-  screenAngle: 0,
-  events: 0,
-};
 
 /**
  * Web version of useHeading (same contract): device orientation events. Needs HTTPS.
@@ -93,13 +82,7 @@ export function useHeading(enabled: boolean, onHeading: Native.OnHeading): Headi
     };
 
     const onOrientation = (event: Event) => {
-      const compass = event as CompassEvent;
-      const screenAngle = screenAngleDegrees();
-      const degrees = headingFromOrientation(compass, screenAngle);
-      compassDebug.events += 1;
-      compassDebug.raw = compass.webkitCompassHeading ?? null;
-      compassDebug.accuracy = compass.webkitCompassAccuracy ?? null;
-      compassDebug.screenAngle = screenAngle;
+      const degrees = headingFromOrientation(event as CompassEvent, screenAngleDegrees());
       if (degrees === null) return;
 
       onHeadingRef.current({ degrees, source: 'magnetic' });

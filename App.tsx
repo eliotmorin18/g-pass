@@ -8,7 +8,6 @@ import { useHeading } from './src/sensors/useHeading';
 import { useLocation } from './src/sensors/useLocation';
 import { buildCompassView } from './src/ui/compassView';
 import { CompassScreen } from './src/ui/CompassScreen';
-import { DebugReadout } from './src/ui/DebugReadout';
 import { colors, fonts } from './src/ui/theme';
 import { useNearestVenue } from './src/venues/useNearestVenue';
 
@@ -52,29 +51,20 @@ export default function App() {
   const view = buildCompassView(location, heading, venue);
 
   return (
-    <>
-      <CompassScreen
-        title={target.appTitle}
-        label={target.label}
-        venueName={search.status === 'found' ? search.venue.name : target.messages[search.status]}
-        distanceMeters={view.distanceMeters}
-        headingFeed={headingFeed}
-        needleBearing={view.needleBearing}
-        // Searching, or nothing within reach: the needle turns slowly, unless a sensor notice
-        // needs the dial.
-        needleSpinning={
-          (search.status === 'searching' || search.status === 'notFound') && view.notice === null
-        }
-        notice={view.notice}
-        onRefresh={refresh}
-      />
-      {/* TEMPORARY (web W1): raw sensor values with ?debug in the URL; nothing on native. */}
-      <DebugReadout
-        location={location}
-        heading={heading}
-        needleBearing={view.needleBearing}
-        headingFeed={headingFeed}
-      />
-    </>
+    <CompassScreen
+      title={target.appTitle}
+      label={target.label}
+      venueName={search.status === 'found' ? search.venue.name : target.messages[search.status]}
+      distanceMeters={view.distanceMeters}
+      headingFeed={headingFeed}
+      needleBearing={view.needleBearing}
+      // Searching, or nothing within reach: the needle turns slowly, unless a sensor notice
+      // needs the dial.
+      needleSpinning={
+        (search.status === 'searching' || search.status === 'notFound') && view.notice === null
+      }
+      notice={view.notice}
+      onRefresh={refresh}
+    />
   );
 }

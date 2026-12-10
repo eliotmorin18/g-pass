@@ -12,6 +12,17 @@ import { colors, fonts } from './theme';
 /** Shown in place of the distance without a GPS fix or a venue; same width class, so nothing shifts. */
 const NO_DISTANCE = '--- ft';
 
+/** Side margin, and in landscape the margin above and below the dial. */
+const MARGIN = 24;
+
+/**
+ * Portrait height kept for everything but the dial: paddings (96), title (20), readout
+ * with a two-line venue name (134) and enough spacing (44) for the distance to clear the
+ * attribution. Only limits the dial below 613 pt of height (iPhone SE in Safari); every
+ * phone screen is taller, so the native layout is unchanged.
+ */
+const PORTRAIT_RESERVED = 294;
+
 interface Props {
   title: string;
   label: string;
@@ -43,43 +54,73 @@ export function CompassScreen({
   onRefresh,
 }: Props) {
   const { width, height } = useWindowDimensions();
-  const compassSize = Math.min(width - 48, height * 0.52);
+  // Portrait (the native app is locked to it): title, dial and readout in one column.
+  // Landscape only happens on the web, where the orientation can't be locked: the dial on
+  // the left at the full height, the text on the right.
+  const landscape = width > height;
+  const compassSize = landscape
+    ? Math.min(height - 2 * MARGIN, (width - 2 * MARGIN) / 2)
+    : Math.min(width - 2 * MARGIN, height * 0.52, height - PORTRAIT_RESERVED);
+
+  const titleText = <Text style={styles.title}>{title}</Text>;
+
+  const dial = (
+    <View style={{ width: compassSize, height: compassSize }}>
+      <CompassDial size={compassSize} headingFeed={headingFeed} />
+      {/* One needle from spinning to pointing, so it swings onto the destination. */}
+      {(needleBearing !== null || needleSpinning) && (
+        <Needle size={compassSize} bearing={needleBearing} headingFeed={headingFeed} />
+      )}
+      {notice !== null && (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.noticeLayer, { padding: compassSize * 0.24 }]}
+        >
+          <Text style={styles.notice}>{notice}</Text>
+        </View>
+      )}
+    </View>
+  );
+
+  const readout = (
+    <View style={styles.readout}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.venue} numberOfLines={2}>
+        {venueName}
+      </Text>
+      <Text style={styles.distance}>
+        {distanceMeters === null ? NO_DISTANCE : formatDistanceFeet(distanceMeters)}
+      </Text>
+    </View>
+  );
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, landscape && styles.landscapeScreen]}>
       <StatusBar style="light" />
 
-      <Text style={styles.title}>{title}</Text>
-
-      <View style={{ width: compassSize, height: compassSize }}>
-        <CompassDial size={compassSize} headingFeed={headingFeed} />
-        {/* One needle from spinning to pointing, so it swings onto the destination. */}
-        {(needleBearing !== null || needleSpinning) && (
-          <Needle size={compassSize} bearing={needleBearing} headingFeed={headingFeed} />
-        )}
-        {notice !== null && (
-          <View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, styles.noticeLayer, { padding: compassSize * 0.24 }]}
-          >
-            <Text style={styles.notice}>{notice}</Text>
+      {landscape ? (
+        <>
+          {dial}
+          <View style={styles.landscapeText}>
+            {titleText}
+            {readout}
           </View>
-        )}
-      </View>
-
-      <View style={styles.readout}>
-        <Text style={styles.label}>{label}</Text>
-        <Text style={styles.venue} numberOfLines={2}>
-          {venueName}
-        </Text>
-        <Text style={styles.distance}>
-          {distanceMeters === null ? NO_DISTANCE : formatDistanceFeet(distanceMeters)}
-        </Text>
-      </View>
+        </>
+      ) : (
+        <>
+          {titleText}
+          {dial}
+          {readout}
+        </>
+      )}
 
       {/* Positioned on their own, so they don't move the rest of the layout. */}
       <RefreshButton onPress={onRefresh} />
-      <View pointerEvents="box-none" style={styles.attributionLayer}>
+      <View
+        pointerEvents="box-none"
+        // In landscape, centred under the text rather than across the dial.
+        style={[styles.attributionLayer, landscape && { left: MARGIN + compassSize }]}
+      >
         <Pressable
           accessibilityRole="link"
           hitSlop={12}
@@ -101,7 +142,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-evenly',
     paddingTop: 56,
     paddingBottom: 40,
-    paddingHorizontal: 24,
+    paddingHorizontal: MARGIN,
+  },
+  landscapeScreen: {
+    flexDirection: 'row',
+    paddingTop: MARGIN,
+    paddingBottom: MARGIN,
+  },
+  landscapeText: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 28,
+    paddingLeft: MARGIN,
   },
   title: {
     fontFamily: fonts.mono,

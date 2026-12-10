@@ -49,7 +49,7 @@ app must stay fully functional. Web milestones, one at a time, each validated by
 | # | Scope |
 |---|---|
 | W1 | Real GPS and accurate compass heading in iPhone Safari (static export through a temporary tunnel) |
-| W2 | Full app parity on web, true-north decision, landscape |
+| W2 | Finalize the web experience: debug overlay removed, every feature verified on web, mobile Safari layout (landscape, short screens), magnetic heading kept |
 | W3 | PWA: manifest, icons from `logo/` (not used before W3), standalone, safe areas |
 | W4 | Hosting, only with the user's approval |
 
@@ -88,8 +88,8 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 ~/.local/bin/cloudflared tunnel --url http://localhost:8080   # prints https://….trycloudflare.com
 ```
 
-Append `?debug` to the URL for the temporary W1 readout (heading = compass + screen angle,
-accuracy, events/s, GPS accuracy, bearing). Stop both processes when done.
+Stop both processes when done (the tunnel URL is public while it runs, and changes each
+time).
 
 ## Architecture
 
@@ -119,14 +119,21 @@ src/ui/compassView.ts          pure: sensor states + destination → distance, n
 src/ui/useSmoothRotation.ts    SmoothRotation (unwrapped targets, native tracking spring), per-view hook
 src/ui/                        CompassScreen, CompassDial, Needle, RefreshButton, theme,
                                formatDistance
-src/ui/DebugReadout(.web).tsx  TEMPORARY (W1): `?debug` sensor readout on web; null on native
+public/index.html              web page template (Expo's default + a mobile Safari block)
 ```
 
 Platform code: Metro picks `x.web.ts` over `x.ts` for the web build only. Keep web
-differences in those files (today: the two sensor hooks and the debug readout). Each web
-file implements the same contract as its native twin and ends with
+differences in those files (today: the two sensor hooks) and in `public/index.html`. Each
+web file implements the same contract as its native twin and ends with
 `useX satisfies typeof Native.useX` (type-only import), so a signature drift fails the
 typecheck. Everything else (geo, venues, view model, screen, animation) is shared.
+
+`public/index.html` (web only; Expo replaces `%WEB_TITLE%` and adds the script): page
+background `#101010` (no white flash while loading, nor beside the safe areas in
+landscape), `theme-color`, no page pan or rubber-band (`overflow: hidden` on html too: the
+turning dial and needle boxes reach past the screen edges), no landscape text inflation
+(`text-size-adjust: 100%`), no double-tap zoom, and, like native, no text selection,
+callout or tap flash.
 
 `CompassScreen` is presentational. It takes title, label, venue name (or search message),
 distance in metres (`null` shows `--- ft`), the heading feed, the needle bearing (`null`
@@ -136,6 +143,13 @@ dial and the needle are sibling `Animated.View`s (needle on top, **not nested**)
 wrapping a memoized SVG in a 200 × 200 box. Each follows the heading feed itself, so
 heading readings never re-render anything. `Needle` with a null bearing spins; it stays
 mounted from spinning to pointing so the same animation swings onto the destination.
+
+Screen sizes. Portrait (the native app is locked to it): one column; dial =
+min(width − 48, 0.52 × height, height − 294). The last term keeps room for the title, a
+two-line venue name and the attribution; it only binds below 613 pt of height (iPhone SE
+in Safari), never on a phone screen, so native sizes are unchanged. Landscape (web only:
+Safari can't lock the orientation): dial on the left at height − 48 (at most half the
+width), title and readout centred on the right, attribution centred under them.
 
 Rules:
 - Geo, sensor and UI code only ever see a `Venue`. Nothing outside `target.ts` mentions Guinness.
@@ -256,9 +270,8 @@ Rules:
     indoors, and need occasional figure-8 calibration. Calibration level isn't used:
     on iOS, "0" can mean either inaccurate or invalid, and on Android it starts at 0.
   - Heading is the direction of the phone's top edge, most reliable with the phone held flat.
-- **Web heading (user's decision, W1):** magnetic for now (iOS Safari only exposes the
-  magnetic heading). Measure the actual difference against the native app on the iPhone
-  before adding any magnetic declination correction.
+- **Web heading (user's decision, W1, confirmed W2):** keep the magnetic heading (iOS
+  Safari only exposes the magnetic heading). No declination correction for now.
 - **Web data:** the Overpass instances answer CORS (`Access-Control-Allow-Origin: *`,
   User-Agent allowed), so the browser queries them directly, as the native app does.
 - **Attribution:** "© OpenStreetMap contributors", always shown at the bottom, tappable.
@@ -273,7 +286,9 @@ Rules:
 
 A simple, slightly retro compass gadget: intentionally plain, a bit old-fashioned and
 functional. Not a luxury or premium navigation app. The compass is the central element.
-Portrait only, no menus; the only button is the small refresh icon.
+Portrait only (the web version also has a landscape arrangement of the same elements,
+since Safari can't lock the orientation: see Architecture), no menus; the only button is
+the small refresh icon.
 
 | Element | Value |
 |---|---|
@@ -344,4 +359,16 @@ Status:
   screen-angle compensation, temporary `?debug` readout. Also checked in headless Chrome
   with faked sensors: rotations settle exactly (0/90/180/270° screen angles, sweeps
   across north), tap → permission → tracking, refusal notice. Native iOS/Android bundles
-  build without any web-only code. Remove `DebugReadout` in W2.
+  build without any web-only code. Committed.
+- Web W2 **validated on the user's iPhone** (design and behaviour approved): debug readout
+  removed, page template for mobile Safari, landscape arrangement and short-screen dial
+  limit. Checked on the web build in headless Chrome (touch, phone-sized viewports, faked
+  GPS / compass / Overpass / page visibility): waiting for GPS, searching with spinning
+  needle, found and swing onto the venue, distance updates, automatic venue switch,
+  new search only past 500 m, manual refresh (new search + location restart, repeated
+  taps ignored), background stops GPS and foreground restarts it, failed search retried
+  on return, network error and HTML error page → "Network unavailable", empty answer →
+  "No Guinness found nearby" with spinning needle, attribution link, location refused,
+  iOS compass allowed / refused. Layout: nothing outside the screen or overlapping at
+  iPhone SE to Pro Max and iPad sizes, portrait and landscape; portrait pixel-identical to
+  W1 at every phone size of 613 pt or more.
