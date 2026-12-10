@@ -1,7 +1,11 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { memo, useMemo } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line } from 'react-native-svg';
 
+import type { HeadingFeed } from '../sensors/headingFeed';
+import { dialRotationFor } from './compassView';
 import { colors, fonts } from './theme';
+import { useSmoothRotation } from './useSmoothRotation';
 
 // Drawn in a 200 × 200 box, scaled to `size`. Angles are clockwise from the top.
 const CENTER = 100;
@@ -31,15 +35,29 @@ function pointAt(angleDegrees: number, radius: number) {
 
 interface Props {
   size: number;
-  /** Clockwise rotation of the whole dial, in degrees. */
-  rotation: number;
+  /** Device heading readings. The dial turns by −heading (option A), so N stays on true north. */
+  headingFeed: HeadingFeed;
 }
 
-export function CompassDial({ size, rotation }: Props) {
+export function CompassDial({ size, headingFeed }: Props) {
+  const rotate = useSmoothRotation(headingFeed, dialRotationFor);
+
+  // Stable style: re-renders (e.g. on GPS updates) leave the animated view's props untouched.
+  const style = useMemo(() => [StyleSheet.absoluteFill, { transform: [{ rotate }] }], [rotate]);
+
+  return (
+    <Animated.View style={style}>
+      <DialFace size={size} />
+    </Animated.View>
+  );
+}
+
+/** The static drawing. Memoized so heading updates never re-render the SVG. */
+const DialFace = memo(function DialFace({ size }: { size: number }) {
   const scale = size / 200;
 
   return (
-    <View style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${rotation}deg` }] }]}>
+    <>
       <Svg width={size} height={size} viewBox="0 0 200 200">
         <Circle
           cx={CENTER}
@@ -87,9 +105,9 @@ export function CompassDial({ size, rotation }: Props) {
           </Text>
         </View>
       ))}
-    </View>
+    </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   letterLayer: {

@@ -23,7 +23,13 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Guinness Compass uses your location to point the needle at the nearest venue."
+        }
+      ]
     ]
   }
 }

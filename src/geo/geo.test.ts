@@ -7,6 +7,7 @@ import {
   needleRotationDegrees,
   normalizeDegrees,
   signedAngleDifference,
+  unwrapAngle,
 } from './geo';
 
 const at = (latitude: number, longitude: number): Coordinates => ({ latitude, longitude });
@@ -238,6 +239,53 @@ describe('needleRotationDegrees', () => {
     // so an animation driven by signedAngleDifference never spins all the way round.
     for (let i = 1; i < needle.length; i++) {
       expect(signedAngleDifference(needle[i - 1], needle[i])).toBe(-1);
+    }
+  });
+});
+
+describe('unwrapAngle', () => {
+  it.each([
+    [359, 1, 361],
+    [361, 359, 359],
+    [0, 359, -1],
+    [-1, 1, 1],
+    [720, 10, 730],
+    [-5, 355, -5],
+    [10, 10, 10],
+    [0, 180, 180],
+  ])('previous %p°, next %p° → %p°', (previous, next, expected) => {
+    expect(unwrapAngle(previous, next)).toBeCloseTo(expected, 9);
+  });
+
+  it('keeps rising while the heading turns clockwise through north', () => {
+    const headings = [350, 355, 0, 5, 10, 355 /* back again */, 350];
+    const unwrapped: number[] = [];
+    headings.reduce((previous, heading) => {
+      const next = unwrapAngle(previous, heading);
+      unwrapped.push(next);
+      return next;
+    }, headings[0]);
+    expect(unwrapped).toEqual([350, 355, 360, 365, 370, 355, 350]);
+  });
+
+  it('keeps the dial (−heading) continuous across north too', () => {
+    const dial = [358, 359, 0, 1, 2].map((heading) => -heading);
+    const unwrapped: number[] = [];
+    dial.reduce((previous, angle) => {
+      const next = unwrapAngle(previous, angle);
+      unwrapped.push(next);
+      return next;
+    }, dial[0]);
+    expect(unwrapped).toEqual([-358, -359, -360, -361, -362]);
+  });
+
+  it('always lands on the same direction as `next`, at most 180° from `previous`', () => {
+    for (let previous = -1080; previous <= 1080; previous += 45) {
+      for (let next = -360; next <= 720; next += 15) {
+        const result = unwrapAngle(previous, next);
+        expect(normalizeDegrees(result)).toBe(normalizeDegrees(next));
+        expect(Math.abs(result - previous)).toBeLessThanOrEqual(180);
+      }
     }
   });
 });

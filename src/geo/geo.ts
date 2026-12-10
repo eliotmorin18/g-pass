@@ -88,6 +88,17 @@ export function signedAngleDifference(from: number, to: number): number {
   return clockwise > 180 ? clockwise - 360 : clockwise;
 }
 
+/**
+ * The angle equivalent to `next` (mod 360) that is closest to `previous`, for animating
+ * rotations continuously:
+ *   unwrapped = previous + signedAngleDifference(previous, next)
+ * `previous` is the last unwrapped value and may be outside [0, 360). Example: going from
+ * 359° to 1° gives 361°, so the animation turns 2° forward instead of 358° backward.
+ */
+export function unwrapAngle(previous: number, next: number): number {
+  return previous + signedAngleDifference(previous, next);
+}
+
 export function metersToFeet(meters: number): number {
   return meters / METERS_PER_FOOT;
 }

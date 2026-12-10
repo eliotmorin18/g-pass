@@ -1,18 +1,21 @@
-import type { Coordinates } from '../geo/geo';
 import type { Venue } from './types';
 
-// Development stand-ins. GPS and compass replace these in milestone 3, venue search in milestone 4.
-
-/** Notre-Dame, Paris. */
-export const MOCK_POSITION: Coordinates = { latitude: 48.852968, longitude: 2.349902 };
-
-/** Phone top pointing due north. */
-export const MOCK_HEADING_DEGREES = 0;
-
-/** About 1.2 km (≈ 3,984 ft) from MOCK_POSITION, bearing ≈ 29°. */
-export const MOCK_VENUE: Venue = {
-  id: 'mock-1',
-  name: 'The Mock Irish Pub',
-  latitude: 48.8625,
-  longitude: 2.358,
+/**
+ * TEST DESTINATION: the needle points here until real venue search (milestone 4).
+ *
+ * To test against a landmark you can see:
+ *   1. In Apple Maps, long-press the landmark to drop a pin, then swipe up on the pin card
+ *      to read its coordinates (or in Google Maps, long-press: they appear in the search bar).
+ *   2. Paste them below as decimal degrees: latitude first, positive north;
+ *      longitude second, positive east (west of Greenwich is negative).
+ *   3. Save. Expo Go reloads instantly.
+ *
+ * Pick something at least 300 m away: GPS is typically off by 5–20 m, which at 300 m
+ * shifts the direction by only 1–4°.
+ */
+export const MOCK_DESTINATION: Venue = {
+  id: 'mock-destination',
+  name: 'Eiffel Tower',
+  latitude: 48.85837,
+  longitude: 2.294481,
 };

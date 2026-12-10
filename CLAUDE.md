@@ -15,7 +15,11 @@ One screen, showing only:
   exactly), even when it's long.
 
 The screen updates in real time from GPS and the compass heading. The only other
-text allowed: the no-venue and network-error messages, and the OSM attribution (milestone 4).
+text allowed:
+- Sensor status notices (`NOTICES` in `src/ui/compassView.ts`), shown small and grey in
+  the middle of the dial, only while the needle is hidden.
+- `--- ft` in place of the distance before the first GPS fix.
+- The no-venue and network-error messages, and the OSM attribution (milestone 4).
 
 Out of scope: auth, databases, backend, maps, music, subscriptions, paid APIs, API keys,
 an arrival experience, other drinks/products, standalone builds or app-store publishing.
@@ -45,27 +49,60 @@ npm test             # jest
 Planned layout (create each file only when its milestone needs it):
 
 ```
-App.tsx                      loads the font, wires data → CompassScreen
-src/config/target.ts         the only Guinness-specific code: title, label (+ search criteria in M4)
-src/sensors/useLocation.ts   permission + position watch
-src/sensors/useHeading.ts    heading watch + circular smoothing
-src/geo/geo.ts               distance, bearing, angle math, m→ft (pure, unit-tested)
-src/venues/types.ts          Venue extends Coordinates { id, name } (+ match evidence in M4)
-src/venues/mock.ts           mock position, heading and venue for development
-src/venues/overpass.ts       OpenStreetMap Overpass provider
-src/venues/useNearestVenue.ts  fetch/cache policy + nearest selection
-src/ui/                      CompassScreen, CompassDial, Needle, theme, formatDistance
+App.tsx                        loads the font, runs the sensor hooks → buildCompassView → CompassScreen
+src/config/target.ts           the only Guinness-specific code: title, label (+ search criteria in M4)
+src/geo/geo.ts                 distance, bearing, angle math, unwrapAngle, m→ft (pure, unit-tested)
+src/sensors/types.ts           LocationState, HeadingState
+src/sensors/readings.ts        pure validation of raw GPS fixes and compass readings (unit-tested)
+src/sensors/useLocation.ts     services check + foreground permission + position watch
+src/sensors/useHeading.ts      heading watch (true north, magnetic fallback)
+src/sensors/headingFeed.ts     latest heading + subscribers: readings reach the views outside React
+src/venues/types.ts            Venue extends Coordinates { id, name } (+ match evidence in M4)
+src/venues/mock.ts             MOCK_DESTINATION: the fixed test destination (edit to test)
+src/venues/overpass.ts         OpenStreetMap Overpass provider (M4)
+src/venues/useNearestVenue.ts  fetch/cache policy + nearest selection (M4)
+src/ui/compassView.ts          pure: sensor states + destination → distance, needle bearing, notice;
+                               dialRotationFor / needleRotationFor (the only place heading meets bearing)
+src/ui/useSmoothRotation.ts    SmoothRotation (unwrapped targets, native tracking spring), per-view hook
+src/ui/                        CompassScreen, CompassDial, Needle, theme, formatDistance
 ```
 
-`CompassScreen` is purely presentational: it takes title, label, venue name, distance in
-metres, needle rotation (`null` hides the needle) and dial rotation. The dial and the
-needle are separate rotated views, each drawing an SVG in a 200 × 200 box, so milestone 3
-can animate them as plain `Animated` transforms on the native thread.
+`CompassScreen` is presentational. It takes title, label, venue name, distance in metres
+(`null` shows `--- ft`), the heading feed, the needle bearing (`null` hides the needle)
+and notice. The dial and the needle are sibling `Animated.View`s (needle on top, **not
+nested**), each wrapping a memoized SVG in a 200 × 200 box. Each follows the heading feed
+itself, so heading readings never re-render anything.
 
 Rules:
 - Geo, sensor and UI code only ever see a `Venue`. Nothing outside `target.ts` mentions Guinness.
-- Needle angle = bearing to venue − device heading (`needleRotationDegrees`). Animate by
-  `signedAngleDifference` (shortest arc) so the needle never spins 360° at the 359°/0° wrap.
+- Dial angle = −heading (`dialRotationFor`). Needle angle = bearing − heading
+  (`needleRotationFor` → `needleRotationDegrees`), applied once, to the needle's own view:
+  its rotation *is* the on-screen angle. Both springs get identical steps from the same
+  readings, so the needle stays locked to the dial even mid-animation (tested).
+- Heading readings never go through React state. `useHeading` passes each reading to a
+  callback that pushes it into the `HeadingFeed`; its returned state only changes with the
+  status or the heading source. GPS fixes do re-render (distance text, needle bearing).
+- Animated values live and die with their view: create each `SmoothRotation` inside the
+  component that renders it (`useSmoothRotation`), never above it. React Native detaches an
+  `Animated.Value` once no view uses it, and detaching stops its tracking spring for good.
+- Smoothing lives only in `useSmoothRotation`. Each new angle is unwrapped with
+  `unwrapAngle` (shortest arc, so no 360° spin at north) and written to a target
+  `Animated.Value`. A native-driven `Animated.spring` started once *tracks* that target:
+  retargeting keeps the spring's position and velocity, all on the UI thread, with no
+  stop/restart and no JS round trip per reading. The spring is critically damped
+  (stiffness 100, damping 20: no overshoot, 0.2 s behind a steady turn), always comes to
+  rest exactly on the latest reading, and is also the noise filter.
+  - Don't restart an animation per reading (the M3 linear 250 ms timing did: speed jumps at
+    every reading, double the lag) and don't add a JS-side noise gate or deadband (tried:
+    it let the dial wander more when still, not less).
+  - Don't add a filter that only updates when a new reading arrives. iOS sends a heading
+    only after a ≥ 1° change, and Android only after a > 2° change. Once the phone stops
+    moving, no more readings come, so such a filter would freeze short of the true heading.
+- Sensors: heading starts only after location permission is granted, because iOS
+  refuses otherwise. Invalid readings are dropped and the last good one kept (see
+  `readings.ts`). Every subscription is removed on unmount, including one that finishes
+  starting after the screen is gone. If access was blocked, `useLocation` retries when
+  the app returns to the foreground.
 - `initialBearingDegrees` returns `null` when the two points coincide (bearing undefined).
   Callers must handle it. Never default it to 0, which would mean "north".
 - Geo math uses a spherical Earth (mean radius 6,371,008.8 m). Against WGS84 it's within
@@ -89,10 +126,15 @@ Rules:
   that returns a match.
 - **No venue within 50 km:** the needle spins slowly, with a short message. A network
   error is a separate state with its own message, never shown as "no venue".
-- **Heading:** use `trueHeading`. If it's unavailable (`-1`), fall back to `magHeading`.
-  Limitation to document: the fallback is off by the magnetic declination (about 1–2° in
-  Paris, more than 15° in some regions). Magnetometers also drift near metal or magnets
-  and need calibration.
+- **Heading:** use `trueHeading`. If it's unavailable (`-1`) or not finite, fall back to
+  `magHeading`. Known limitations:
+  - The magnetic fallback is off by the local magnetic declination: about +1° to +2°
+    in Paris, more than 15° in some regions. On Android it's used until the first
+    location is known.
+  - Magnetometers drift near metal, magnets (including some phone cases), cars and
+    indoors, and need occasional figure-8 calibration. Calibration level isn't used:
+    on iOS, "0" can mean either inaccurate or invalid, and on Android it starts at 0.
+  - Heading is the direction of the phone's top edge, most reliable with the phone held flat.
 - **Attribution:** show "© OpenStreetMap contributors" once real data is displayed.
 - **Distribution:** Expo Go only, for now.
 - **Dial (option A):** the dial turns with the phone so N/E/S/W stay geographically
@@ -150,3 +192,11 @@ Status:
 - Milestone 1 done (`src/geo/`).
 - Milestone 2 validated on the user's iPhone. **The visual design is frozen: make no
   visual changes unless the user asks.**
+- Milestone 3 implemented: live GPS and heading, option A dial, smoothing, permission
+  and sensor states, with a fixed test destination (`MOCK_DESTINATION`, default Eiffel
+  Tower). Rotation reworked for smoothness (native tracking spring, no re-render per
+  heading reading). A first rework nested the needle inside the dial and the needle ended
+  up about 90° off on the phone; with the needle back to a sibling view turned by
+  bearing − heading it points correctly. **Validated on the user's iPhone (direction and
+  smoothness): the heading animation and compass calculations are frozen.** In dev, the
+  Metro terminal logs the heading source and sensor errors.
