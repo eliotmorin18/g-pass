@@ -2,6 +2,7 @@ import { useFonts } from 'expo-font';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
+import { useMusic } from './src/audio/useMusic';
 import { target } from './src/config/target';
 import { HeadingFeed } from './src/sensors/headingFeed';
 import { useHeading } from './src/sensors/useHeading';
@@ -37,6 +38,9 @@ export default function App() {
     (reading) => headingFeed.push(reading.degrees),
   );
 
+  // Web only (null on native): starts with the first tap, foreground only, can be muted.
+  const music = useMusic();
+
   // Without a heading, the dial rests north-up.
   useEffect(() => {
     if (heading.status !== 'tracking') headingFeed.push(null);
@@ -65,6 +69,7 @@ export default function App() {
       }
       notice={view.notice}
       onRefresh={refresh}
+      music={music}
     />
   );
 }

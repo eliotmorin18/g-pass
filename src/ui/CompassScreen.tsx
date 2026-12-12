@@ -1,12 +1,14 @@
 import { StatusBar } from 'expo-status-bar';
 import { Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
+import type { Music } from '../audio/useMusic';
 import type { HeadingFeed } from '../sensors/headingFeed';
 import { OSM_ATTRIBUTION, OSM_COPYRIGHT_URL } from '../venues/overpass';
 import { CompassDial } from './CompassDial';
 import { formatDistanceFeet } from './formatDistance';
 import { Needle } from './Needle';
 import { RefreshButton } from './RefreshButton';
+import { SoundButton } from './SoundButton';
 import { colors, fonts } from './theme';
 
 /** Shown in place of the distance without a GPS fix or a venue; same width class, so nothing shifts. */
@@ -40,6 +42,8 @@ interface Props {
   notice: string | null;
   /** The refresh button in the top-right corner. */
   onRefresh: () => void;
+  /** Background music: the sound button in the top-left corner. null: no music, no button. */
+  music: Music | null;
 }
 
 export function CompassScreen({
@@ -52,6 +56,7 @@ export function CompassScreen({
   needleSpinning,
   notice,
   onRefresh,
+  music,
 }: Props) {
   const { width, height } = useWindowDimensions();
   // Portrait (the native app is locked to it): title, dial and readout in one column.
@@ -116,6 +121,7 @@ export function CompassScreen({
 
       {/* Positioned on their own, so they don't move the rest of the layout. */}
       <RefreshButton onPress={onRefresh} />
+      {music && <SoundButton on={music.on} onPress={music.toggle} />}
       <View
         pointerEvents="box-none"
         // In landscape, centred under the text rather than across the dial.

@@ -16,6 +16,8 @@ One screen, showing only:
 - The straight-line distance, **always in feet** (international foot: 1 ft = 0.3048 m
   exactly), even when it's long.
 - A small grey refresh icon in the top-right corner: fresh GPS fix + new venue search.
+- Web only: a small grey sound icon in the top-left corner, mirroring the refresh icon,
+  that mutes or unmutes the background music (on by default).
 
 Behaviour:
 - Asks for foreground location permission only while it's undecided. The position is
@@ -38,8 +40,9 @@ text allowed:
 - "© OpenStreetMap contributors" at the bottom, small and grey, tappable (opens the OSM
   copyright page). Always shown, since every venue comes from OSM.
 
-Out of scope: auth, databases, backend, maps, music, subscriptions, paid APIs, API keys,
-an arrival experience, other drinks/products, standalone builds or app-store publishing.
+Out of scope: auth, databases, backend, maps, subscriptions, paid APIs, API keys, an
+arrival experience, other drinks/products, standalone builds or app-store publishing, a
+music player or settings (the music is one looping track with a mute icon, web only).
 
 ## Web version (in progress)
 
@@ -51,10 +54,11 @@ app must stay fully functional. Web milestones, one at a time, each validated by
 | W1 | Real GPS and accurate compass heading in iPhone Safari (static export through a temporary tunnel) |
 | W2 | Finalize the web experience: debug overlay removed, every feature verified on web, mobile Safari layout (landscape, short screens), magnetic heading kept |
 | W3 | Installable PWA: manifest, icons from `logo/`, standalone, status bar and safe areas, dark launch |
-| W4 | Hosting, only with the user's approval |
+| W4 | Background music: one looping track, started by the first tap (the compass tap on iOS), foreground only, mute icon top-left |
+| W5 | Hosting, only with the user's approval |
 
-Not yet: music, production hosting. Never (user's constraint): offline venue search,
-persistent caching, service worker.
+Not yet: production hosting, music in the native app. Never (user's constraint): offline
+venue search, persistent caching, service worker.
 
 ## Stack
 
@@ -85,12 +89,17 @@ static export**, never the dev server, through a temporary Cloudflare quick tunn
 failed on this Mac):
 
 ```
-python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
-~/.local/bin/cloudflared tunnel --url http://localhost:8080   # prints https://….trycloudflare.com
+npx expo serve --port 8090       # serves dist/ only (production static export)
+~/.local/bin/cloudflared tunnel --url http://localhost:8090   # prints https://….trycloudflare.com
 ```
 
-Stop both processes when done (the tunnel URL is public while it runs, and changes each
-time). An app added to the Home Screen belongs to its tunnel address: it only opens while
+The tunnel makes public whatever listens on that port: start it only once `expo serve`
+prints `Server running at http://localhost:8090` (8080 is often taken on this Mac by
+another project's dev server). `expo serve` answers byte-range requests, which Safari uses for audio
+(`python3 -m http.server` doesn't, so the music may fail on the iPhone with it). It listens
+on every network interface, not only localhost: it serves only `dist/`, the same files
+the tunnel makes public anyway. Stop both processes when done (the tunnel URL is public
+while it runs, and changes each time). An app added to the Home Screen belongs to its tunnel address: it only opens while
 that tunnel runs, and a new tunnel means removing the icon and adding it again.
 
 Web icons, regenerated from the logo only when it changes (macOS `sips`, no dependency;
@@ -104,6 +113,12 @@ sips -z 192 192 "$L" --out public/icons/icon-192.png     # manifest
 sips -z 512 512 "$L" --out public/icons/icon-512.png     # manifest (also maskable: needle within the safe circle)
 ```
 
+The music is `public/audio/theme.mp3`, served at `/audio/theme.mp3`. To change it,
+replace that file (MP3, any length, it loops; keep the name) and export again. The current
+file is an original placeholder synthesized for this project (a 9.6 s music-box loop,
+Am–F–C–G, mono 96 kbit/s): no third-party material. Never download copyrighted music.
+Without the file the app works unchanged, minus the sound icon.
+
 Launch images (`public/splash/WxH.png`) are plain `#101010` PNGs at each iPhone's pixel
 size, portrait and landscape, each with its `apple-touch-startup-image` tag in
 `public/index.html` (device-width, device-height, pixel ratio, orientation). For a new
@@ -114,8 +129,8 @@ iPhone size, add both images and both tags.
 Layout:
 
 ```
-App.tsx                        loads the font, runs the sensor hooks and useNearestVenue →
-                               buildCompassView → CompassScreen
+App.tsx                        loads the font, runs the sensor hooks, useNearestVenue and
+                               useMusic → buildCompassView → CompassScreen
 src/config/target.ts           the only Guinness-specific code: title, label, amenities,
                                evidence rules, venue messages
 src/geo/geo.ts                 distance, bearing, angle math, unwrapAngle, m→ft (pure, unit-tested)
@@ -132,21 +147,26 @@ src/venues/overpass.ts         Overpass query (bounding box), parsing + filterin
 src/venues/venueFinder.ts      pure: cache, refresh and retry policy, nearestVenue (unit-tested)
 src/venues/useNearestVenue.ts  React hook: VenueFinder + fetchVenues, dev logs
 src/venues/fixtures/           real recorded Overpass responses (Paris, Dublin) for tests
+src/audio/useMusic.ts          Music type; native: no music (null, so no sound button)
+src/audio/useMusic.web.ts      web: one looping <audio> for /audio/theme.mp3: first tap,
+                               foreground only, mute; null if the file can't play
 src/ui/compassView.ts          pure: sensor states + destination → distance, needle bearing, notice;
                                dialRotationFor / needleRotationFor (the only place heading meets bearing)
 src/ui/useSmoothRotation.ts    SmoothRotation (unwrapped targets, native tracking spring), per-view hook
-src/ui/                        CompassScreen, CompassDial, Needle, RefreshButton, theme,
-                               formatDistance
+src/ui/                        CompassScreen, CompassDial, Needle, RefreshButton,
+                               SoundButton, theme, formatDistance
 public/index.html              web page template (Expo's default + PWA tags + a mobile Safari block)
 public/manifest.json           web app manifest (standalone, #101010, icons)
 public/apple-touch-icon.png    iOS Home Screen icon; public/icons/: manifest icons;
                                public/splash/: dark launch images (all from the logo or plain)
+public/audio/theme.mp3         the music (original placeholder loop; replace the file to change it)
 assets/favicon.png             the logo at 48 px (web favicon)
 logo/                          the user's original logo (source of every icon; not bundled)
 ```
 
 Platform code: Metro picks `x.web.ts` over `x.ts` for the web build only. Keep web
-differences in those files (today: the two sensor hooks) and in `public/index.html`. Each
+differences in those files (today: the two sensor hooks and the music hook) and in
+`public/index.html`. Each
 web file implements the same contract as its native twin and ends with
 `useX satisfies typeof Native.useX` (type-only import), so a signature drift fails the
 typecheck. Everything else (geo, venues, view model, screen, animation) is shared.
@@ -177,8 +197,9 @@ PWA (W3), also in `public/index.html`:
 
 `CompassScreen` is presentational. It takes title, label, venue name (or search message),
 distance in metres (`null` shows `--- ft`), the heading feed, the needle bearing (`null`
-hides the needle unless it spins), a spin flag, the notice and `onRefresh`. The refresh
-button and the OSM attribution are placed absolutely, so they don't move the layout. The
+hides the needle unless it spins), a spin flag, the notice, `onRefresh` and `music`
+(`null`: no sound button, as on native). The refresh button, the sound button and the OSM
+attribution are placed absolutely, so they don't move the layout. The
 dial and the needle are sibling `Animated.View`s (needle on top, **not nested**), each
 wrapping a memoized SVG in a 200 × 200 box. Each follows the heading feed itself, so
 heading readings never re-render anything. `Needle` with a null bearing spins; it stays
@@ -247,6 +268,30 @@ Rules:
   - Animation: RN-web has no native driver, so the same tracking spring runs in JS and
     re-renders the two animated views each frame (keeps velocity on retarget, settles
     exactly on the target: checked in Chrome at 60 fps). Don't add a web-specific animation.
+- Web music (W4, `useMusic.web.ts`, no library, no Web Audio). Independent of the
+  sensors, the venue search and the animation: never wire it into them.
+  - One `<audio>` element (`loop`, `preload` auto), created once by the hook and released
+    on unmount. Every play/pause goes to it, so sounds never overlap.
+  - Browsers, Safari above all, only start sound from a tap. Playback starts on the first
+    tap anywhere: a `touchend`/`click` listener in the capture phase on `document`, so it
+    runs during the tap, right after the compass's own permission listener on `window`
+    (on iOS, the compass tap also starts the music). Don't touch the compass listener for
+    it, and never call `play()` before that first tap.
+  - Foreground only: pauses when AppState goes to `background`, resumes on `active` if the
+    sound is on (an element started by a tap may play again without one). If the browser
+    refuses anyway (`NotAllowedError`), the next tap anywhere resumes it.
+  - Mute = pause, resume where it was. The state lives in memory: sound on at each
+    launch. The sound button calls `toggle` from its press (a click), so unmuting plays
+    at once.
+  - Errors: a missing file (404), an unsupported format or a failed download fires the
+    element's `error`: the hook returns `null`, the sound icon disappears and nothing
+    else changes. `AbortError` (paused before it started) is ignored. iOS preloads
+    nothing, so there a missing file is only noticed at the first tap.
+  - iOS: the volume is the phone's buttons (`audio.volume` is ignored); like any web
+    media, the music plays with the silent switch on and pauses other apps' audio.
+    `loop` may leave a tiny gap at the loop point with MP3 (encoder padding).
+  - Native: no music (it would need `expo-audio`, a new dependency): `useMusic` returns
+    `null`, so no sound button and the native app is unchanged.
 - `initialBearingDegrees` returns `null` when the two points coincide (bearing undefined).
   Callers must handle it. Never default it to 0, which would mean "north".
 - Geo math uses a spherical Earth (mean radius 6,371,008.8 m). Against WGS84 it's within
@@ -317,7 +362,10 @@ Rules:
 - **Attribution:** "© OpenStreetMap contributors", always shown at the bottom, tappable.
 - **Distribution:** Expo Go only, for now. Web: tested through a temporary quick tunnel
   serving the static export only, installable as a Home Screen web app (W3); hosting
-  waits for W4 and the user's approval.
+  waits for W5 and the user's approval.
+- **Music (web, W4):** one looping track (`public/audio/theme.mp3`), on by default,
+  started by the first tap, foreground only, a mute icon top-left. No settings, no
+  player, web only for now.
 - **App identity (web):** name "Guinness Compass" everywhere (manifest name and
   short_name, Home Screen title). Icons are the user's logo, scaled unchanged (black
   background, faint rounded frame and all); the native app icon is not part of W3.
@@ -347,7 +395,9 @@ the small refresh icon.
 Visual weights, in 200-unit dial coordinates (made more substantial at the user's
 request after M4; earlier values in parentheses): ring stroke 3.5 (2.2), ticks 2.5 / 3.5
 / 4.5 (1.5 / 2.2 / 2.8) for 5° / 30° / cardinal, needle width 14 (8.4, half-width 7),
-N/E/S/W letters 15.6 (13). Refresh icon: 22 pt, top 58, right 20.
+N/E/S/W letters 15.6 (13). Refresh icon: 22 pt, top 58, right 20. Sound icon (web): its
+mirror, 22 pt, top 58, left 20, same grey, a filled speaker with two waves (on) or a
+cross (muted).
 
 Avoid: gold or brass, cream backgrounds, luxury looks, decorative ornaments, gradients,
 shadows, slogans and any extra text. Colors live in `src/ui/theme.ts`.
@@ -425,3 +475,19 @@ Status:
   (SE to Pro Max, portrait and landscape) nothing leaves the safe area or overlaps, and
   portrait keeps the native sizes. The W2 checks still pass. Not checkable off the
   phone: the launch screen, the status bar and the installed icon.
+- Web W4 **validated on the user's iPhone** (music and compass work): background music
+  (original placeholder loop), sound icon top-left, web only. Checked in headless Chrome
+  with Safari's rule (sound only after a tap), real playback:
+  - Nothing plays before the first tap. The compass tap asks for the compass and starts
+    the music.
+  - It loops. Background pauses it, foreground resumes it where it was.
+  - Mute and unmute work, including across background, and muting changes nothing else
+    (compass, venue, refresh). One element only, no extra `play()` calls on more taps.
+  - A refused resume waits for the next tap. A missing file removes the icon (before the
+    first tap, or at it when nothing is preloaded, as on iOS) with the compass and
+    search unaffected and no errors.
+  - Placement: mirrors the refresh icon and stays clear of the dial and text, Safari and
+    Home Screen sizes, portrait and landscape.
+  - The W2 and W3 checks still pass. Native bundles contain none of the web audio code.
+  - Not checkable off the phone: iOS audio itself (first-tap start, resume after
+    switching apps or locking, the silent switch).
