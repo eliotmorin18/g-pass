@@ -50,10 +50,11 @@ app must stay fully functional. Web milestones, one at a time, each validated by
 |---|---|
 | W1 | Real GPS and accurate compass heading in iPhone Safari (static export through a temporary tunnel) |
 | W2 | Finalize the web experience: debug overlay removed, every feature verified on web, mobile Safari layout (landscape, short screens), magnetic heading kept |
-| W3 | PWA: manifest, icons from `logo/` (not used before W3), standalone, safe areas |
+| W3 | Installable PWA: manifest, icons from `logo/`, standalone, status bar and safe areas, dark launch |
 | W4 | Hosting, only with the user's approval |
 
-Not yet: logo integration, PWA installation, music, production hosting.
+Not yet: music, production hosting. Never (user's constraint): offline venue search,
+persistent caching, service worker.
 
 ## Stack
 
@@ -89,7 +90,24 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 ```
 
 Stop both processes when done (the tunnel URL is public while it runs, and changes each
-time).
+time). An app added to the Home Screen belongs to its tunnel address: it only opens while
+that tunnel runs, and a new tunnel means removing the icon and adding it again.
+
+Web icons, regenerated from the logo only when it changes (macOS `sips`, no dependency;
+the whole image is scaled, never cropped or recoloured):
+
+```
+L="logo/Icône de boussole minimaliste en rouge et noir.png"
+sips -z 48 48 "$L" --out assets/favicon.png              # web.favicon → favicon.ico (Expo)
+sips -z 180 180 "$L" --out public/apple-touch-icon.png   # iOS Home Screen
+sips -z 192 192 "$L" --out public/icons/icon-192.png     # manifest
+sips -z 512 512 "$L" --out public/icons/icon-512.png     # manifest (also maskable: needle within the safe circle)
+```
+
+Launch images (`public/splash/WxH.png`) are plain `#101010` PNGs at each iPhone's pixel
+size, portrait and landscape, each with its `apple-touch-startup-image` tag in
+`public/index.html` (device-width, device-height, pixel ratio, orientation). For a new
+iPhone size, add both images and both tags.
 
 ## Architecture
 
@@ -119,7 +137,12 @@ src/ui/compassView.ts          pure: sensor states + destination → distance, n
 src/ui/useSmoothRotation.ts    SmoothRotation (unwrapped targets, native tracking spring), per-view hook
 src/ui/                        CompassScreen, CompassDial, Needle, RefreshButton, theme,
                                formatDistance
-public/index.html              web page template (Expo's default + a mobile Safari block)
+public/index.html              web page template (Expo's default + PWA tags + a mobile Safari block)
+public/manifest.json           web app manifest (standalone, #101010, icons)
+public/apple-touch-icon.png    iOS Home Screen icon; public/icons/: manifest icons;
+                               public/splash/: dark launch images (all from the logo or plain)
+assets/favicon.png             the logo at 48 px (web favicon)
+logo/                          the user's original logo (source of every icon; not bundled)
 ```
 
 Platform code: Metro picks `x.web.ts` over `x.ts` for the web build only. Keep web
@@ -128,12 +151,29 @@ web file implements the same contract as its native twin and ends with
 `useX satisfies typeof Native.useX` (type-only import), so a signature drift fails the
 typecheck. Everything else (geo, venues, view model, screen, animation) is shared.
 
-`public/index.html` (web only; Expo replaces `%WEB_TITLE%` and adds the script): page
-background `#101010` (no white flash while loading, nor beside the safe areas in
-landscape), `theme-color`, no page pan or rubber-band (`overflow: hidden` on html too: the
-turning dial and needle boxes reach past the screen edges), no landscape text inflation
-(`text-size-adjust: 100%`), no double-tap zoom, and, like native, no text selection,
-callout or tap flash.
+`public/index.html` (web only; Expo replaces `%WEB_TITLE%`, adds the favicon and the
+script; everything in `public/` is copied to `dist/`): page background `#101010` (no white
+flash while loading, nor beside the safe areas), `theme-color`, no page pan or rubber-band
+(`overflow: hidden` on html too: the turning dial and needle boxes reach past the screen
+edges), no landscape text inflation (`text-size-adjust: 100%`), no double-tap zoom, and,
+like native, no text selection, callout or tap flash.
+
+PWA (W3), also in `public/index.html`:
+- Manifest + `apple-mobile-web-app-capable` (iOS needs it for launch images) + title
+  "Guinness Compass" + `apple-touch-icon`. Since iOS 26, Home Screen sites open as web apps
+  anyway; the manifest asks for `standalone`. No `orientation` (landscape is supported).
+- Status bar `black-translucent` + `viewport-fit=cover`: the page fills the whole screen
+  and the white status bar text sits over the dark page, exactly like the native app,
+  whose paddings (top 56, refresh at 58, bottom 40, attribution at 36) already clear the
+  status bar and home indicator. So no top/bottom safe-area padding is added (it would
+  double them). The sides get `env(safe-area-inset-left/right)` on `#root` (the notch in
+  landscape; 0 in portrait). The screen's sizes come from the window, the root's padding
+  only shifts the content: the landscape text column absorbs it.
+- Launch images: iOS shows white unless an `apple-touch-startup-image` matches the
+  device's exact pixel size and orientation (the manifest's `background_color` isn't used
+  for it). Plain `#101010` matches the first frame. Unknown future sizes fall back to white.
+- No service worker: no offline mode, no caching (user's constraint). Opening the app
+  without network shows the system's error page.
 
 `CompassScreen` is presentational. It takes title, label, venue name (or search message),
 distance in metres (`null` shows `--- ft`), the heading feed, the needle bearing (`null`
@@ -276,7 +316,11 @@ Rules:
   User-Agent allowed), so the browser queries them directly, as the native app does.
 - **Attribution:** "© OpenStreetMap contributors", always shown at the bottom, tappable.
 - **Distribution:** Expo Go only, for now. Web: tested through a temporary quick tunnel
-  serving the static export only; hosting waits for W4 and the user's approval.
+  serving the static export only, installable as a Home Screen web app (W3); hosting
+  waits for W4 and the user's approval.
+- **App identity (web):** name "Guinness Compass" everywhere (manifest name and
+  short_name, Home Screen title). Icons are the user's logo, scaled unchanged (black
+  background, faint rounded frame and all); the native app icon is not part of W3.
 - **Dial (option A):** the dial turns with the phone so N/E/S/W stay geographically
   correct: dial rotation = −heading. The red needle points to the venue: needle rotation
   = bearing − heading. Relative to the dial, the needle therefore sits at the venue's
@@ -371,4 +415,13 @@ Status:
   "No Guinness found nearby" with spinning needle, attribution link, location refused,
   iOS compass allowed / refused. Layout: nothing outside the screen or overlapping at
   iPhone SE to Pro Max and iPad sizes, portrait and landscape; portrait pixel-identical to
-  W1 at every phone size of 613 pt or more.
+  W1 at every phone size of 613 pt or more. Committed.
+- Web W3 **validated on the user's iPhone** (installed PWA: logo, standalone mode, GPS and
+  compass work; installed from the tunnel with Add to Home Screen): manifest, icons and
+  favicon from the logo, standalone
+  with black-translucent status bar, side safe areas, dark launch images. Checked in
+  headless Chrome: manifest parsed with no errors and no installability errors, every
+  icon and launch image served; at full-screen iPhone sizes with each device's safe areas
+  (SE to Pro Max, portrait and landscape) nothing leaves the safe area or overlaps, and
+  portrait keeps the native sizes. The W2 checks still pass. Not checkable off the
+  phone: the launch screen, the status bar and the installed icon.
