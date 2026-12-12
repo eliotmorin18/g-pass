@@ -26,6 +26,9 @@ npm-debug.*
 yarn-debug.*
 yarn-error.*
 
+# local test music, not licensed for distribution: never committed or deployed
+audio-local/
+
 # macOS
 .DS_Store
 *.pem

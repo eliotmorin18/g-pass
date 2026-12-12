@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Guinness Compass",
+    "name": "G-Pass",
     "slug": "guinness-compass",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -27,7 +27,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Guinness Compass uses your location to point the needle at the nearest venue."
+          "locationWhenInUsePermission": "G-Pass uses your location to point the needle at the nearest venue."
         }
       ]
     ]

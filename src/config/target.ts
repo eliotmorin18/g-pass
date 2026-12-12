@@ -3,7 +3,7 @@
  * Nothing outside this file should mention Guinness.
  */
 export const target = {
-  appTitle: 'Guinness Compass',
+  appTitle: 'G-Pass',
   label: 'Nearest Guinness',
 
   /** OpenStreetMap `amenity` values a venue must have. */

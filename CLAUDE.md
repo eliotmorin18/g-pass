@@ -1,13 +1,13 @@
-# Guinness Compass
+# G-Pass
 
-A personal novelty app inspired by Jack Sparrow's compass. Instead of north, the needle
-points to the nearest venue likely to serve a Guinness. Keep it small, charming and
-simple. Avoid overengineering.
+A personal novelty app inspired by Jack Sparrow's compass (first called "Guinness
+Compass"). Instead of north, the needle points to the nearest venue likely to serve a
+Guinness. Keep it small, charming and simple. Avoid overengineering.
 
 ## MVP scope
 
 One screen, showing only:
-- The title "Guinness Compass".
+- The title "G-Pass", shown in capitals as "G-PASS".
 - A large compass whose needle points to the closest eligible venue within 3 km. While
   searching (and when nothing is found nearby) the needle spins slowly, like Jack
   Sparrow's; once a venue is found it swings smoothly onto it.
@@ -56,6 +56,12 @@ app must stay fully functional. Web milestones, one at a time, each validated by
 | W3 | Installable PWA: manifest, icons from `logo/`, standalone, status bar and safe areas, dark launch |
 | W4 | Background music: one looping track, started by the first tap (the compass tap on iOS), foreground only, mute icon top-left |
 | W5 | Hosting, only with the user's approval |
+
+Hosting (W5, not chosen yet): any free static host with HTTPS that answers byte-range
+requests with 206, since Safari needs them for the music. Vercel does on static files
+(checked with `curl -r 0-1`); Cloudflare Pages static files reportedly answer 200 with
+the whole file, which would break the music on the iPhone. Check with
+`curl -s -o /dev/null -D - -r 0-1 https://<site>/audio/theme.mp3` after any deploy.
 
 Not yet: production hosting, music in the native app. Never (user's constraint): offline
 venue search, persistent caching, service worker.
@@ -119,6 +125,26 @@ file is an original placeholder synthesized for this project (a 9.6 s music-box 
 Am–F–C–G, mono 96 kbit/s): no third-party material. Never download copyrighted music.
 Without the file the app works unchanged, minus the sound icon.
 
+The user's own test track lives in `audio-local/theme.mp3`, git-ignored: it's not licensed
+for distribution, so it is never committed, never put in `public/` and never deployed.
+To hear it in a local or tunnel test, copy it over the placeholder in the build only, and
+export again afterwards (each export rebuilds `dist/` from `public/`):
+
+```
+npx expo export -p web && cp audio-local/theme.mp3 dist/audio/theme.mp3
+```
+
+Production build, before any deploy:
+
+```
+npx expo export -p web                       # fresh dist/, placeholder music
+shasum -a 256 dist/audio/theme.mp3           # must be 4935af7b… (placeholder) or a licensed track
+find dist -name ".*"                         # must print nothing (no .DS_Store and the like)
+```
+
+`dist/` is about 1.5 MB, all static: no secrets, no source maps, no localhost URL. The app
+only talks to the two Overpass instances (HTTPS) and links to the OSM copyright page.
+
 Launch images (`public/splash/WxH.png`) are plain `#101010` PNGs at each iPhone's pixel
 size, portrait and landscape, each with its `apple-touch-startup-image` tag in
 `public/index.html` (device-width, device-height, pixel ratio, orientation). For a new
@@ -180,7 +206,7 @@ like native, no text selection, callout or tap flash.
 
 PWA (W3), also in `public/index.html`:
 - Manifest + `apple-mobile-web-app-capable` (iOS needs it for launch images) + title
-  "Guinness Compass" + `apple-touch-icon`. Since iOS 26, Home Screen sites open as web apps
+  "G-Pass" + `apple-touch-icon`. Since iOS 26, Home Screen sites open as web apps
   anyway; the manifest asks for `standalone`. No `orientation` (landscape is supported).
 - Status bar `black-translucent` + `viewport-fit=cover`: the page fills the whole screen
   and the white status bar text sits over the dark page, exactly like the native app,
@@ -366,8 +392,13 @@ Rules:
 - **Music (web, W4):** one looping track (`public/audio/theme.mp3`), on by default,
   started by the first tap, foreground only, a mute icon top-left. No settings, no
   player, web only for now.
-- **App identity (web):** name "Guinness Compass" everywhere (manifest name and
-  short_name, Home Screen title). Icons are the user's logo, scaled unchanged (black
+- **App identity (user's decision, after W4):** the app is called "G-Pass" everywhere a
+  user sees a name: `app.json` `name` (browser title, Expo Go), manifest `name` and
+  `short_name`, `apple-mobile-web-app-title` (Home Screen), `target.appTitle` (shown in
+  capitals as "G-PASS"). The label stays "Nearest Guinness". Internal identifiers keep the
+  old name (`slug` and package name `guinness-compass`, the generic Overpass User-Agent
+  `PubCompass/1.0`): nobody sees them, and changing the slug could change how Expo Go
+  identifies the project. Icons are the user's logo, scaled unchanged (black
   background, faint rounded frame and all); the native app icon is not part of W3.
 - **Dial (option A):** the dial turns with the phone so N/E/S/W stay geographically
   correct: dial rotation = −heading. The red needle points to the venue: needle rotation
@@ -491,3 +522,10 @@ Status:
   - The W2 and W3 checks still pass. Native bundles contain none of the web audio code.
   - Not checkable off the phone: iOS audio itself (first-tap start, resume after
     switching apps or locking, the silent switch).
+- Finalisation after W4 (rename and production preparation): renamed to **G-Pass**
+  (logo, design and "Nearest Guinness" label unchanged). The user's test track moved to
+  the git-ignored `audio-local/`; the placeholder is back in `public/audio/`. Production
+  audit: no localhost URL, no secret, no stray file in `dist/` (a Finder `.DS_Store` in
+  `public/` was removed). Checked in headless Chrome on the renamed build: the W2, W3 and
+  W4 checks pass; the layout is unchanged apart from the shorter title. Committed; the
+  rename is not yet seen on the phone (needs the PWA added again).
